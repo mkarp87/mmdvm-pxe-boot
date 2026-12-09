@@ -1,0 +1,7 @@
+config BR2_PACKAGE_PYTHON_MLAT_CLIENT
+	bool "python-mlat-client"
+	depends on BR2_PACKAGE_PYTHON3
+	select BR2_PACKAGE_PYTHON_PYASYNCORE # asyncore left Python 3.12
+	help
+	  Multilateration client (fa-mlat-client), used by PiAware for MLAT.
+	  https://github.com/mutability/mlat-client

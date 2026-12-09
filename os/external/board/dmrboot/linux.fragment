@@ -1,0 +1,56 @@
+# Hardware watchdog (busybox watchdog feeds it; a hung system reboots).
+CONFIG_WATCHDOG=y
+CONFIG_BCM2835_WDT=y
+# GPIO character device for BOOT0/RESET when flashing modem boards.
+CONFIG_GPIO_CDEV=y
+# USB modems (ttyACM) and USB-serial adapters.
+CONFIG_USB_ACM=y
+CONFIG_USB_SERIAL=y
+CONFIG_USB_SERIAL_FTDI_SIO=y
+CONFIG_USB_SERIAL_CP210X=y
+CONFIG_USB_SERIAL_PL2303=y
+CONFIG_USB_SERIAL_CH341=y
+# Read the SD card's FAT boot partition.
+CONFIG_VFAT_FS=y
+CONFIG_NLS_CODEPAGE_437=y
+CONFIG_NLS_ISO8859_1=y
+# Ethernet built in so the network is up early on every model.
+CONFIG_USB_LAN78XX=y
+CONFIG_BCMGENET=y
+# Nothing on this box needs Wi-Fi or Bluetooth.
+# CONFIG_BT is not set
+# CONFIG_CFG80211 is not set
+# USB sound cards and CM108/CM119 interfaces (analog endpoint role), plus
+# hidraw for their PTT/COS pins.
+CONFIG_SOUND=y
+CONFIG_SND=y
+CONFIG_SND_USB=y
+CONFIG_SND_USB_AUDIO=y
+CONFIG_HID=y
+CONFIG_HIDRAW=y
+CONFIG_USB_HID=y
+
+# Built-in platform drivers for the shared ARM64 image.
+CONFIG_USB=y
+CONFIG_USB_DWCOTG=y
+CONFIG_USB_USBNET=y
+CONFIG_MACB=y
+CONFIG_PHYLIB=y
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_BCM2835AUX=y
+CONFIG_SERIAL_8250_NR_UARTS=4
+CONFIG_SERIAL_8250_RUNTIME_UARTS=4
+CONFIG_SERIAL_AMBA_PL011=y
+CONFIG_IKCONFIG=y
+CONFIG_IKCONFIG_PROC=y
+
+# Read the cached EEPROM boot configuration on Pi 4/5 (no SPI writes).
+CONFIG_NVMEM=y
+CONFIG_NVMEM_SYSFS=y
+CONFIG_NVMEM_RMEM=y
+
+# The Pi 3B+ card config moves the SD slot to the Arasan controller (overlay
+# mmc) so U-Boot can read the card; Linux needs that driver to see it too.
+CONFIG_MMC_SDHCI=y
+CONFIG_MMC_SDHCI_PLTFM=y
+CONFIG_MMC_SDHCI_IPROC=y

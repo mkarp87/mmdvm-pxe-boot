@@ -1,0 +1,17 @@
+config BR2_PACKAGE_MMDVMCAL
+	bool "mmdvmcal"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	help
+	  G4KLX MMDVMCal, the modem calibration program. The Pi's maintenance
+	  page runs it for the automatic offset sweep.
+	  https://github.com/g4klx/MMDVMCal
+
+config BR2_PACKAGE_MMDVMCAL_VERSION
+	string "MMDVMCal commit"
+	default "888aa8ebeaf97af9ddb94115f2f7dd1950171b1b"
+	depends on BR2_PACKAGE_MMDVMCAL
+	help
+	  Full commit hash of github.com/g4klx/MMDVMCal to build. The sweep
+	  reads its console output: check crates/agent/src/cal.rs after a
+	  change.

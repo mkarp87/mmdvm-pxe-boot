@@ -1,0 +1,5 @@
+#!/bin/sh
+# Run by BusyBox ntpd (-S) on each event: step, stratum, unsync or periodic.
+# The agent reads this to show whether the clock is synced. RAM only.
+mkdir -p /run/dmrboot
+echo "$1 $(date +%s)" > /run/dmrboot/ntp.state

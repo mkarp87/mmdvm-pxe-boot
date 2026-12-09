@@ -1,0 +1,24 @@
+#!/bin/sh
+# When booted from an SD card, mount its FAT boot partition read-only at
+# /boot so the agent can read enroll.json and device.json. Nothing is ever
+# written to it.
+case "$1" in
+  start)
+    mkdir -p /boot
+    if grep -q "dmrboot.source=sd" /proc/cmdline; then
+      # The card is mmcblk0 on the default controller and mmcblk2 with the
+      # "mmc" overlay (needed for U-Boot), so look for it.
+      part=""
+      for i in 1 2 3 4 5 6 7 8 9 10; do
+        for p in /dev/mmcblk0p1 /dev/mmcblk1p1 /dev/mmcblk2p1; do
+          [ -b "$p" ] && part="$p" && break
+        done
+        [ -n "$part" ] && break
+        sleep 1
+      done
+      [ -n "$part" ] && mount -t vfat -o ro,noatime "$part" /boot && echo "boot partition ($part) mounted read-only"
+    fi
+    ;;
+  stop) umount /boot 2>/dev/null ;;
+esac
+exit 0

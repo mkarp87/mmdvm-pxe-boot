@@ -1,0 +1,63 @@
+# RAM-only image for Pi 3B+, Pi 4 and Pi 5 (one arm64 kernel8.img).
+# Written against Buildroot 2026.02.3 (LTS). Not yet built end to end.
+BR2_aarch64=y
+BR2_cortex_a53=y
+BR2_TOOLCHAIN_EXTERNAL=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN_AARCH64_GLIBC_STABLE=y
+BR2_GLOBAL_PATCH_DIR="board/raspberrypi/patches"
+BR2_TARGET_GENERIC_HOSTNAME="dmrboot"
+BR2_TARGET_GENERIC_ISSUE="DMR endpoint (RAM only). Status page: http://<this address>/"
+# No root password. The login set in the admin UI (Site settings) is the
+# only way in, on the console and over SSH.
+# BR2_TARGET_ENABLE_ROOT_LOGIN is not set
+BR2_SYSTEM_DHCP=""
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_MDEV=y
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_DMRBOOT_PATH)/board/dmrboot/rootfs-overlay"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_DMRBOOT_PATH)/board/dmrboot/post-build.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_DMRBOOT_PATH)/board/dmrboot/post-image.sh"
+
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_CUSTOM_TARBALL=y
+BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="$(call github,raspberrypi,linux,b2107029bc650f318fcb7e94c397f0f950c5a8a7)/linux-b2107029bc650f318fcb7e94c397f0f950c5a8a7.tar.gz"
+BR2_LINUX_KERNEL_DEFCONFIG="bcm2711"
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_DMRBOOT_PATH)/board/dmrboot/linux.fragment"
+BR2_LINUX_KERNEL_DTS_SUPPORT=y
+BR2_LINUX_KERNEL_INTREE_DTS_NAME="broadcom/bcm2710-rpi-3-b-plus broadcom/bcm2711-rpi-4-b broadcom/bcm2712-rpi-5-b broadcom/bcm2712d0-rpi-5-b"
+BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
+
+BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_DMRBOOT_PATH)/board/dmrboot/busybox.fragment"
+BR2_PACKAGE_BUSYBOX_WATCHDOG=y
+BR2_PACKAGE_BUSYBOX_WATCHDOG_PERIOD="5"
+BR2_PACKAGE_IPROUTE2=y
+# SSH: the agent writes the login and host key and runs Dropbear itself.
+BR2_PACKAGE_DROPBEAR=y
+# BR2_PACKAGE_DROPBEAR_CLIENT is not set
+BR2_PACKAGE_KMOD=y
+BR2_PACKAGE_KMOD_TOOLS=y
+
+BR2_PACKAGE_RPI_FIRMWARE=y
+BR2_PACKAGE_RPI_FIRMWARE_BOOTCODE_BIN=y
+BR2_PACKAGE_RPI_FIRMWARE_VARIANT_PI=y
+BR2_PACKAGE_RPI_FIRMWARE_VARIANT_PI4=y
+BR2_PACKAGE_RPI_FIRMWARE_INSTALL_DTB_OVERLAYS=y
+
+# Role programs (MMDVM-Host and gateways, readsb, PiAware, the analog
+# endpoint) are added by builder-entrypoint.sh for the chosen image type.
+BR2_PACKAGE_DMRBOOT_AGENT=y
+
+# The whole root filesystem is one initramfs loaded into RAM.
+BR2_TARGET_ROOTFS_CPIO=y
+BR2_TARGET_ROOTFS_CPIO_GZIP=y
+# BR2_TARGET_ROOTFS_EXT2 is not set
+# BR2_TARGET_ROOTFS_TAR is not set
+# U-Boot for faster network boot on the Pi 3B+ and Pi 4: the firmware loads
+# only u-boot.bin over TFTP, U-Boot fetches the kernel and image over HTTP.
+BR2_TARGET_UBOOT=y
+BR2_TARGET_UBOOT_BUILD_SYSTEM_KCONFIG=y
+BR2_TARGET_UBOOT_LATEST_VERSION=y
+BR2_TARGET_UBOOT_USE_DEFCONFIG=y
+BR2_TARGET_UBOOT_BOARD_DEFCONFIG="rpi_arm64"
+BR2_TARGET_UBOOT_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_DMRBOOT_PATH)/board/dmrboot/uboot.fragment"
+BR2_TARGET_UBOOT_NEEDS_OPENSSL=y
+BR2_TARGET_UBOOT_FORMAT_BIN=y

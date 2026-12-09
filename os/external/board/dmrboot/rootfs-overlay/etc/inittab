@@ -1,0 +1,17 @@
+# /etc/inittab for the RAM-only DMR endpoint (busybox init).
+::sysinit:/bin/mount -t proc proc /proc
+::sysinit:/bin/mount -o remount,rw /
+::sysinit:/bin/mkdir -p /dev/pts /dev/shm /run
+::sysinit:/bin/mount -a
+::sysinit:/bin/hostname -F /etc/hostname
+::sysinit:/etc/init.d/rcS
+
+# The agent: enrollment, config, MMDVM-Host / gateways, status page.
+::respawn:/usr/bin/dmrboot-agent
+
+# Local console. Root has no password; log in with the account set in the
+# admin UI (Site settings > Pi login), once the Pi has its settings.
+tty1::respawn:/sbin/getty -L tty1 0 vt100
+
+::shutdown:/etc/init.d/rcK
+::shutdown:/bin/umount -a -r

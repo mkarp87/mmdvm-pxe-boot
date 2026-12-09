@@ -1,0 +1,6 @@
+config BR2_PACKAGE_TAR1090
+	bool "tar1090"
+	help
+	  wiedehopf's tar1090 aircraft map (static web pages) for the readsb
+	  ADS-B role, with its aircraft database. Served by busybox httpd.
+	  https://github.com/wiedehopf/tar1090

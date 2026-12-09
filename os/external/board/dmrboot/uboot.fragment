@@ -1,0 +1,30 @@
+# U-Boot for network boot (rpi_arm64: Pi 3B+ USB Ethernet and Pi 4 GENET).
+# It gets an address by DHCP, fetches <serial>/uboot.txt from the boot server
+# over TFTP (uboot.txt without a serial if the serial is unknown), imports it
+# and runs dmr_boot from it, which downloads the kernel and the full image over
+# HTTP and boots them. All per-Pi logic lives in that file on the server.
+# The SD card variant (Pi 3B+) imports dmrboot.env from the card (a 3 s wait, then four tries,
+# re-initialising the SD controller in between) and runs its boot order
+# (network, slot 1, slot 2 as set in the admin UI); the compiled-in network
+# path is independent and runs if the card cannot be read.
+# The Pi 3B+ Ethernet (LAN7515 over USB) needs longer than the default 4 s to
+# negotiate its link after U-Boot resets the USB bus.
+CONFIG_PHY_ANEG_TIMEOUT=20000
+CONFIG_CMD_WGET=y
+CONFIG_CMD_HASH=y
+CONFIG_SHA256=y
+CONFIG_CMD_FAT=y
+CONFIG_FAT_WRITE=y
+CONFIG_CMD_SETEXPR=y
+CONFIG_CMD_MEMORY=y
+CONFIG_CMD_FS_GENERIC=y
+CONFIG_CMD_DHCP=y
+CONFIG_CMD_TFTPBOOT=y
+CONFIG_PROT_TCP_SACK=y
+CONFIG_TOOLS_MKEFICAPSULE=n
+CONFIG_BOOTDELAY=5
+# The boot command and the card's boot order lines are longer than the
+# default 1024-byte command buffer.
+CONFIG_SYS_CBSIZE=4096
+CONFIG_USE_BOOTCOMMAND=y
+CONFIG_BOOTCOMMAND="setenv autoload no; setenv netretry no; setenv dmr_recovery_v2 yes; setenv phy_aneg_timeout 20000; echo dmrboot: waiting for the card to settle; sleep 3; for d in 0 1 2; do mmc dev ${d}; done; echo dmrboot: looking for the card; setenv dmr_seen no; for t in 1 2 3 4; do if test \"${dmr_seen}\" = no; then for d in 0 1 2; do if test \"${dmr_seen}\" = no; then if load mmc ${d}:1 ${scriptaddr} dmrboot.env; then setenv dmr_seen yes; setenv dmr_main; if env import -t ${scriptaddr} ${filesize}; then setenv dmr_recovery_v2 yes; setenv dmr_dev mmc ${d}:1; echo dmrboot: card found on mmc ${d}; if test -n \"${dmr_main}\"; then run dmr_main; fi; else echo dmrboot: card env import failed; fi; fi; fi; done; if test \"${dmr_seen}\" = no; then echo dmrboot: card not read on try ${t}, resetting the SD controller; for d in 0 1 2; do mmc dev ${d}; mmc rescan; done; sleep 3; fi; fi; done; echo dmrboot: embedded network recovery; usb start; for i in 1 2 3 4 5 6; do if dhcp; then tftpboot ${scriptaddr} ${serial#}/step-dhcp-ok; if tftpboot ${scriptaddr} ${serial#}/uboot.txt || tftpboot ${scriptaddr} uboot.txt; then setenv dmr_boot; if env import -t ${scriptaddr} ${filesize}; then run dmr_boot; else echo dmrboot: network env import failed; fi; fi; fi; echo dmrboot: no network yet, resetting USB and retrying in 5 s; usb reset; sleep 5; done; echo dmrboot: attempts exhausted, restarting; sleep 5; reset"

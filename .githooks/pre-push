@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs the same checks as CI's first steps, so a push cannot fail on them.
+# Enable once per clone: git config core.hooksPath .githooks
+set -e
+if ! cargo fmt --all --check >/dev/null 2>&1; then
+  echo "pre-push: formatting is off. Run: cargo fmt --all   then commit and push again." >&2
+  exit 1
+fi
+if ! cargo clippy --workspace --all-targets -- -D warnings >/dev/null 2>&1; then
+  echo "pre-push: clippy found problems. Run: cargo clippy --workspace --all-targets -- -D warnings" >&2
+  exit 1
+fi

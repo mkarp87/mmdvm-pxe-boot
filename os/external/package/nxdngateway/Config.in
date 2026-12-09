@@ -1,0 +1,17 @@
+config BR2_PACKAGE_NXDNGATEWAY
+	bool "nxdngateway"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_MOSQUITTO
+	select BR2_PACKAGE_JSON_FOR_MODERN_CPP
+	help
+	  G4KLX NXDNGateway from NXDNClients.
+	  https://github.com/g4klx/NXDNClients
+
+config BR2_PACKAGE_NXDNGATEWAY_VERSION
+	string "NXDNClients commit"
+	default "4286c0a89d2665b4256eab3507ae38d30fa642fc"
+	depends on BR2_PACKAGE_NXDNGATEWAY
+	help
+	  Full commit hash of github.com/g4klx/NXDNClients to build. A newer
+	  commit may rename config keys: check crates/core/src/ini.rs.

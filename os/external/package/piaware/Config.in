@@ -1,0 +1,15 @@
+config BR2_PACKAGE_PIAWARE
+	bool "piaware"
+	depends on BR2_USE_MMU # tcl
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_TCL
+	select BR2_PACKAGE_TCLLIB
+	select BR2_PACKAGE_TCLX
+	select BR2_PACKAGE_TCLTLS
+	select BR2_PACKAGE_DUMP1090_FA
+	select BR2_PACKAGE_PYTHON3
+	select BR2_PACKAGE_PYTHON_MLAT_CLIENT
+	help
+	  FlightAware PiAware: uploads ADS-B data to FlightAware and runs MLAT.
+	  The image builder turns it on when "Include FlightAware PiAware" is
+	  ticked. https://github.com/flightaware/piaware

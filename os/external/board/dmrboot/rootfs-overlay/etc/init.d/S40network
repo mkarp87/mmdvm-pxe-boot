@@ -1,0 +1,53 @@
+#!/bin/sh
+# Brings up eth0. A static address from the kernel command line
+# (ip=<addr>::<gw>:<mask>:<host>:eth0:off:<dns>) is applied directly;
+# otherwise DHCP. The agent applies config changes later without a reboot.
+param() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | head -n 1; }
+case "$1" in
+  start)
+    ip link set lo up
+    # Wait for a physical Ethernet interface, preferring the usual eth0. On the
+    # Pi 3B+ the Ethernet chip is on USB and its interface can appear, vanish
+    # and appear again while the hub is reset, so bringing it up is retried
+    # and the interface is looked for again each time.
+    iface=""
+    up=0
+    n=0
+    while [ "$n" -lt 60 ]; do
+      iface=""
+      for dev in /sys/class/net/eth0 /sys/class/net/en* /sys/class/net/eth*; do
+        [ -d "$dev/device" ] || continue
+        iface="${dev##*/}"; break
+      done
+      if [ -n "$iface" ] && ip link set "$iface" up 2>/dev/null; then
+        up=1; break
+      fi
+      n=$((n+1)); sleep 1
+    done
+    if [ "$up" != 1 ]; then
+      echo "dmrboot: no wired Ethernet interface after 60 seconds" >&2
+      exit 1
+    fi
+    hn="$(param dmrboot.hostname)"
+    [ -n "$hn" ] && { hostname "$hn"; echo "$hn" > /etc/hostname; }
+    spec="$(param ip)"
+    addr="$(echo "$spec" | cut -d: -f1)"
+    if [ -n "$addr" ] && [ "$addr" != "dhcp" ]; then
+      gw="$(echo "$spec" | cut -d: -f3)"
+      mask="$(echo "$spec" | cut -d: -f4)"
+      dns="$(echo "$spec" | cut -d: -f8)"
+      k=0
+      until ifconfig "$iface" "$addr" netmask "$mask" up 2>/dev/null; do
+        k=$((k+1)); [ "$k" -ge 30 ] && { echo "dmrboot: cannot set $addr on $iface" >&2; exit 1; }
+        sleep 1
+      done
+      [ -n "$gw" ] && route add default gw "$gw" 2>/dev/null
+      [ -n "$dns" ] && echo "nameserver $dns" > /etc/resolv.conf
+      echo "$iface: static $addr"
+    else
+      udhcpc -b -S -i "$iface" -p "/run/udhcpc.$iface.pid" -s /usr/share/udhcpc/default.script
+    fi
+    ;;
+  stop) killall -q udhcpc ;;
+esac
+exit 0

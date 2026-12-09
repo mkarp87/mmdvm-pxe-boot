@@ -1,0 +1,74 @@
+#!/bin/sh
+# Stage 1 of a light network boot. The Pi got only the kernel and this small
+# RAM disk over TFTP; the full OS comes over HTTP, is checked against its
+# SHA-256 and replaces this RAM disk.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /tmp /run /newroot
+param() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | head -n 1; }
+say() { echo "dmrboot stage 1: $*"; echo "dmrboot stage 1: $*" > /dev/kmsg 2>/dev/null; }
+die() { say "$*; restarting in 10 s"; sleep 10; echo b > /proc/sysrq-trigger 2>/dev/null; exit 1; }
+
+server="$(param dmrboot.server)"
+serial="$(param dmrboot.serial)"
+[ -n "$server" ] && [ -n "$serial" ] || die "no server address or serial on the kernel command line"
+
+# Network: a static address from the command line, otherwise DHCP.
+ip link set lo up
+n=0
+iface=""
+while [ "$n" -lt 45 ]; do
+  for dev in /sys/class/net/eth0 /sys/class/net/en* /sys/class/net/eth*; do
+    [ -d "$dev/device" ] || continue
+    iface="${dev##*/}"; break
+  done
+  [ -n "$iface" ] && break
+  n=$((n+1)); sleep 1
+done
+[ -n "$iface" ] || die "no wired Ethernet interface"
+ip link set "$iface" up || die "cannot bring up $iface"
+hn="$(param dmrboot.hostname)"
+[ -n "$hn" ] && hostname "$hn"
+spec="$(param ip)"
+addr="$(echo "$spec" | cut -d: -f1)"
+if [ -n "$addr" ] && [ "$addr" != "dhcp" ]; then
+  gw="$(echo "$spec" | cut -d: -f3)"
+  mask="$(echo "$spec" | cut -d: -f4)"
+  ifconfig "$iface" "$addr" netmask "$mask" up
+  [ -n "$gw" ] && route add default gw "$gw" 2>/dev/null
+else
+  udhcpc -n -q -t 15 -T 2 -i "$iface" -s /usr/share/udhcpc/default.script || die "no DHCP answer"
+fi
+ip -4 addr show dev "$iface" | grep -q "inet " || die "DHCP/static configuration did not assign an IPv4 address"
+say "network is up; downloading the full image from $server"
+
+url="$server/boot/$serial"
+ok=0
+for try in 1 2 3 4 5 6; do
+  if wget -q -O /tmp/sum "$url/initramfs.cpio.gz.sha256" &&
+     wget -q -O /tmp/rootfs.cpio.gz "$url/initramfs.cpio.gz"; then
+    want="$(cut -c1-64 /tmp/sum | head -n 1)"
+    have="$(sha256sum /tmp/rootfs.cpio.gz | cut -c1-64)"
+    if [ -n "$want" ] && [ "$want" = "$have" ]; then ok=1; break; fi
+    say "checksum mismatch (try $try)"
+  else
+    say "download failed (try $try)"
+  fi
+  rm -f /tmp/rootfs.cpio.gz
+  sleep $((try * 5))
+done
+[ $ok = 1 ] || die "could not get a good copy of the full image"
+
+say "unpacking"
+mount -t tmpfs -o size=90% tmpfs /newroot || die "cannot create the RAM root"
+(cd /newroot && zcat /tmp/rootfs.cpio.gz | cpio -idmu >/dev/null 2>&1) || die "cannot unpack the image"
+rm -f /tmp/rootfs.cpio.gz /tmp/sum
+[ -x /newroot/sbin/init ] || die "the image has no /sbin/init"
+mkdir -p /newroot/proc /newroot/sys /newroot/dev
+mount -o move /proc /newroot/proc
+mount -o move /sys /newroot/sys
+mount -o move /dev /newroot/dev
+say "starting the full image"
+exec switch_root /newroot /sbin/init

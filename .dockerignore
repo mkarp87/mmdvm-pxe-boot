@@ -1,0 +1,6 @@
+target
+os/output
+os/buildroot
+data
+*.img
+*.img.gz

@@ -1,0 +1,16 @@
+config BR2_PACKAGE_DUMP1090_FA
+	bool "dump1090-fa"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_LIBRTLSDR
+	select BR2_PACKAGE_LIBUSB
+	select BR2_PACKAGE_NCURSES
+	help
+	  FlightAware's dump1090-fa decoder, faup1090 (used by PiAware) and the
+	  SkyAware map pages.
+	  https://github.com/flightaware/dump1090
+
+config BR2_PACKAGE_DUMP1090_FA_VERSION
+	string "dump1090-fa commit"
+	default "465e06330372ab0586a6a5063c66b60a8750f2b6"
+	depends on BR2_PACKAGE_DUMP1090_FA

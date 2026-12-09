@@ -1,0 +1,18 @@
+config BR2_PACKAGE_DMRGATEWAY
+	bool "dmrgateway"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_MOSQUITTO
+	select BR2_PACKAGE_JSON_FOR_MODERN_CPP
+	help
+	  G4KLX DMRGateway: connects MMDVM-Host to a DMR master.
+	  https://github.com/g4klx/DMRGateway
+
+config BR2_PACKAGE_DMRGATEWAY_VERSION
+	string "DMRGateway commit"
+	default "d75d466c4bb4168a67ea6b36b006a05865b87f97"
+	depends on BR2_PACKAGE_DMRGATEWAY
+	help
+	  Full commit hash of github.com/g4klx/DMRGateway to build. The admin UI
+	  can override it per build. A newer commit may rename config keys:
+	  check crates/core/src/ini.rs.

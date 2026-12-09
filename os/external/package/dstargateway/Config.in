@@ -1,0 +1,19 @@
+config BR2_PACKAGE_DSTARGATEWAY
+	bool "dstargateway"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_BOOST
+	select BR2_PACKAGE_MOSQUITTO
+	select BR2_PACKAGE_JSON_FOR_MODERN_CPP
+	help
+	  DStarGateway (G4KLX's fork of F4FXL/DStarGateway): D-STAR reflector
+	  and ircDDB gateway for MMDVM-Host.
+	  https://github.com/g4klx/DStarGateway
+
+config BR2_PACKAGE_DSTARGATEWAY_VERSION
+	string "DStarGateway commit"
+	default "ddd6661c84f44aece167eabc8ba51c025c4af40b"
+	depends on BR2_PACKAGE_DSTARGATEWAY
+	help
+	  Full commit hash of github.com/g4klx/DStarGateway to build. A newer
+	  commit may rename config keys: check crates/core/src/ini.rs.

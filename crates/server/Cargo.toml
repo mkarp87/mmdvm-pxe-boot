@@ -1,0 +1,33 @@
+[package]
+name="dmrboot-server"
+version.workspace=true
+edition.workspace=true
+repository.workspace = true
+[dependencies]
+anyhow = "1.0.105"
+argon2 = "0.6.0"
+axum = { version = "0.8.9", features = ["multipart"] }
+base64 = "0.23.1"
+csv = "1.4.0"
+dmrboot-core = { version = "1.0.0", path = "../core" }
+ed25519-dalek = "3.0.0"
+fatfs = "0.3.6"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+flate2 = "1.1.11"
+fscommon = "0.1.1"
+hex = "0.4.3"
+ipnet = "2.12.3"
+maud = { version = "0.27.0", features = ["axum"] }
+rand = "0.10.4"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha-crypt = "0.6.0"
+sha2 = "0.11.3"
+tar = "0.4.46"
+tokio = { version = "1.54.1", features = ["full"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+ureq = "3.6.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+socket2 = { version = "0.6.5", features = ["all"] }

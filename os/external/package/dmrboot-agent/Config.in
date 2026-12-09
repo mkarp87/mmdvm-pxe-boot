@@ -1,0 +1,14 @@
+config BR2_PACKAGE_DMRBOOT_AGENT
+	bool "dmrboot-agent"
+	depends on BR2_aarch64
+	help
+	  The endpoint agent from this repository (crates/agent), installed
+	  as a prebuilt static aarch64 binary. os/build.sh builds it first.
+
+if BR2_PACKAGE_DMRBOOT_AGENT
+
+config BR2_PACKAGE_DMRBOOT_AGENT_BINARY
+	string "path to the prebuilt agent binary"
+	default "$(BR2_EXTERNAL_DMRBOOT_PATH)/../../target/aarch64-unknown-linux-musl/release/dmrboot-agent"
+
+endif

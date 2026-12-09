@@ -1,0 +1,22 @@
+CONFIG_NTPD=y
+# CONFIG_FEATURE_NTPD_SERVER is not set
+CONFIG_FEATURE_NTPD_CONF=y
+CONFIG_BLOCKDEV=y
+# Light network boot (stage 1): download, check and switch into the full image.
+CONFIG_WGET=y
+CONFIG_SHA256SUM=y
+CONFIG_CPIO=y
+CONFIG_SWITCH_ROOT=y
+CONFIG_GUNZIP=y
+CONFIG_ZCAT=y
+CONFIG_UDHCPC=y
+CONFIG_IFCONFIG=y
+CONFIG_ROUTE=y
+CONFIG_TOUCH=y
+CONFIG_MKTEMP=y
+# Web server for the aircraft map (ADS-B roles).
+CONFIG_HTTPD=y
+CONFIG_FEATURE_HTTPD_CONFIG_WITH_MIME_TYPES=y
+
+# Bound optional EEPROM mailbox reads.
+CONFIG_TIMEOUT=y

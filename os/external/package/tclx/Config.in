@@ -1,0 +1,6 @@
+config BR2_PACKAGE_TCLX
+	bool "tclx"
+	depends on BR2_PACKAGE_TCL
+	help
+	  Extended Tcl (TclX), needed by PiAware.
+	  https://github.com/flightaware/tclx

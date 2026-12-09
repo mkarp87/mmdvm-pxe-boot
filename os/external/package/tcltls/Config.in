@@ -1,0 +1,7 @@
+config BR2_PACKAGE_TCLTLS
+	bool "tcltls"
+	depends on BR2_PACKAGE_TCL
+	select BR2_PACKAGE_OPENSSL
+	help
+	  TLS for Tcl (tcltls), needed by PiAware.
+	  https://core.tcl-lang.org/tcltls

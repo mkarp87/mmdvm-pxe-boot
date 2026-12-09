@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/server", "crates/agent", "crates/builder"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+repository = "https://github.com/mkarp87/mmdvm-pxe-boot"
+license = "GPL-3.0-only"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# fatfs 0.3.6 writes broken "." and ".." entries (an LFN in front of them, and
+# a wrong parent for top-level directories): other FAT drivers, fsck and macOS
+# then see the directory as a file. Vendored with a small fix.
+[patch.crates-io]
+fatfs = { path = "vendor/fatfs" }

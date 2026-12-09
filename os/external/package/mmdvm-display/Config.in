@@ -1,0 +1,17 @@
+config BR2_PACKAGE_MMDVM_DISPLAY
+	bool "mmdvm-display"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_MOSQUITTO
+	help
+	  G4KLX MMDVM-Display: drives a Nextion, TFT Surenoo, LCDproc or
+	  framebuffer screen from MMDVM-Host over MQTT.
+	  https://github.com/g4klx/MMDVM-Display
+
+config BR2_PACKAGE_MMDVM_DISPLAY_VERSION
+	string "MMDVM-Display commit"
+	default "478ba9110fbdf4b8dd2598de4b4a0b5c6e61e9f2"
+	depends on BR2_PACKAGE_MMDVM_DISPLAY
+	help
+	  Full commit hash of github.com/g4klx/MMDVM-Display to build. The admin
+	  UI can override it per build.

@@ -1,0 +1,22 @@
+config BR2_PACKAGE_ANALOG_SYSTEM_ENDPOINT
+	bool "analog-system-endpoint"
+	depends on BR2_aarch64
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_ALSA_LIB
+	help
+	  The analog repeater endpoint (private repo mkarp87/analog-system-endpoint),
+	  installed as a prebuilt aarch64 binary. The image builder compiles it
+	  from a source zip (or a GitHub token, DMRBOOT_ENDPOINT_TOKEN) and turns
+	  this option on itself, so the default image does not need it.
+
+if BR2_PACKAGE_ANALOG_SYSTEM_ENDPOINT
+
+config BR2_PACKAGE_ANALOG_SYSTEM_ENDPOINT_BINARY
+	string "path to the prebuilt endpoint binary"
+	default "/cache/endpoint/analog-system-endpoint"
+
+config BR2_PACKAGE_ANALOG_SYSTEM_ENDPOINT_VERSION
+	string "endpoint commit (for the version record only)"
+	default "unknown"
+
+endif

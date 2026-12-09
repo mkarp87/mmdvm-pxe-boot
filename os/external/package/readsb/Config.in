@@ -1,0 +1,19 @@
+config BR2_PACKAGE_READSB
+	bool "readsb"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_LIBRTLSDR
+	select BR2_PACKAGE_LIBUSB
+	select BR2_PACKAGE_ZLIB
+	select BR2_PACKAGE_ZSTD
+	help
+	  wiedehopf's readsb ADS-B decoder with RTL-SDR support. The ADS-B
+	  device role runs it and feeds aggregators over TCP.
+	  https://github.com/wiedehopf/readsb
+
+config BR2_PACKAGE_READSB_VERSION
+	string "readsb commit"
+	default "5a43f40744ebbaf7f79f7ce9878f614a45609270"
+	depends on BR2_PACKAGE_READSB
+	help
+	  Full commit hash of github.com/wiedehopf/readsb to build.

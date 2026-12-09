@@ -1,0 +1,8 @@
+target/
+/os/output/
+/os/dl/
+*.img
+*.img.gz
+/dist/
+.DS_Store
+/endpoint/

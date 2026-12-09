@@ -1,0 +1,18 @@
+config BR2_PACKAGE_MMDVM_HOST
+	bool "mmdvm-host"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_MOSQUITTO
+	select BR2_PACKAGE_JSON_FOR_MODERN_CPP
+	help
+	  G4KLX MMDVM-Host (formerly MMDVMHost).
+	  https://github.com/g4klx/MMDVMHost
+
+config BR2_PACKAGE_MMDVM_HOST_VERSION
+	string "MMDVMHost commit"
+	default "456ecdfb31505d0f3db4e8738cd3f8287f8809a0"
+	depends on BR2_PACKAGE_MMDVM_HOST
+	help
+	  Full commit hash of github.com/g4klx/MMDVMHost to build. The admin UI
+	  can override it per build. A newer commit may rename config keys:
+	  check crates/core/src/ini.rs.

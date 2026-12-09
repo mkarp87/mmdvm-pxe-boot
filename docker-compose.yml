@@ -1,0 +1,59 @@
+# Boot server plus the image builder. Both share ./data.
+#
+#   mkdir data && sudo chown 10001 data
+#   docker compose up -d
+#
+# The builder only works when you start a build on the Boot images page; it
+# keeps its downloads and build output in the "builder-cache" volume (allow
+# about 25 GB). Leave it out (docker compose up -d dmrboot) if you build
+# images elsewhere, or run the builder on another machine (Boot images →
+# Builders → Remote builder shows its compose file).
+services:
+  dmrboot:
+    image: ghcr.io/mkarp87/mmdvm-pxe-boot:latest
+    build: .
+    container_name: mmdvm-pxe-boot
+    # Host networking because TFTP answers from ephemeral UDP ports.
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+      # Optional: trusted official EEPROM configuration tool for recovery cards.
+      # - /opt/rpi-eeprom:/opt/rpi-eeprom:ro
+    environment:
+      # Address every site can reach (for example this headend's tunnel address).
+      DMRBOOT_PUBLIC_URL: "http://203.0.113.10:8082"
+      DMRBOOT_HTTP: "0.0.0.0:8082"
+      DMRBOOT_HTTP_MSS: "1200"
+      DMRBOOT_TFTP: "0.0.0.0:69"
+      # Optional: first admin account. Without it a random password is
+      # written to ./data/initial-admin-password.txt.
+      # DMRBOOT_ADMIN_USER: "admin"
+      # DMRBOOT_ADMIN_PASSWORD: "change-me-please"
+      # Set both when the admin UI sits behind nginx with TLS.
+      # DMRBOOT_TRUST_PROXY: "1"
+      # DMRBOOT_COOKIE_SECURE: "1"
+
+  builder:
+    image: ghcr.io/mkarp87/mmdvm-pxe-builder:latest
+    build:
+      context: .
+      dockerfile: os/Dockerfile
+    container_name: mmdvm-pxe-builder
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+      - builder-cache:/cache
+      # Optional: a zip of the analog endpoint source goes in ./endpoint
+      - ./endpoint:/endpoint:ro
+    environment:
+      # Parallel compile jobs; defaults to all CPUs.
+      # JOBS: "4"
+      DMRBOOT_DATA: /data
+      # Analog endpoint images: put a zip of the program source in ./endpoint
+      # (no GitHub access needed). Or, instead, a GitHub token that can read
+      # mkarp87/analog-system-endpoint:
+      # DMRBOOT_ENDPOINT_TOKEN: "github_pat_..."
+
+volumes:
+  builder-cache:
