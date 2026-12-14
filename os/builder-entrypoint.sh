@@ -140,6 +140,9 @@ case "$KIND" in
            BR2_PACKAGE_WPA_SUPPLICANT_NL80211 BR2_PACKAGE_WIRELESS_REGDB \
            BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI_WIFI
     echo "BR2_PACKAGE_VIEWPIE_DIR=\"$CACHE/viewpie/out\"" >> "$CONFIG"
+    # The screen and decoder drivers are XZ compressed modules. Without this
+    # depmod leaves them out of modules.dep and modprobe cannot find them.
+    addcfg BR2_PACKAGE_HOST_KMOD BR2_PACKAGE_HOST_KMOD_XZ
     LINUX_EXTRA=/src/os/external/board/dmrboot/linux-wifi.fragment ;;
   *) echo "unknown image type: $KIND" >&2; exit 2 ;;
 esac
@@ -278,7 +281,11 @@ done
 # The agent and the version stamp change every build.
 $BR dmrboot-agent-dirclean >/dev/null
 # The video libraries are fetched fresh each time, so install them again.
-if [ "$KIND" = camera_wall ]; then $BR viewpie-dirclean >/dev/null; fi
+# host-kmod may be cached from a build without XZ support (quick to rebuild).
+if [ "$KIND" = camera_wall ]; then
+  $BR viewpie-dirclean >/dev/null
+  $BR host-kmod-dirclean >/dev/null
+fi
 rm -f "$OUT_BR"/images/dmrboot-*.tar.gz
 
 step "3/4 Buildroot (kernel, $KIND programs, root filesystem)"
@@ -302,6 +309,13 @@ for cfg in "$OUT_BR"/build/linux-*/.config; do
     grep -qx "CONFIG_$opt=y" "$cfg" || { echo "required built-in CONFIG_$opt missing in $cfg" >&2; exit 1; }
   done
 done
+# The camera viewer has no screen without this driver.
+if [ "$KIND" = camera_wall ]; then
+  grep -qE '/vc4\.ko(\.xz)?:' "$OUT_BR"/target/lib/modules/*/modules.dep \
+    || { echo "the vc4 video driver is missing from the image (modules.dep)" >&2; exit 1; }
+  grep -qx "CONFIG_FEATURE_SEAMLESS_XZ=y" "$OUT_BR"/build/busybox-*/.config \
+    || { echo "busybox cannot load XZ compressed drivers (FEATURE_SEAMLESS_XZ)" >&2; exit 1; }
+fi
 if [ -n "$ENDPOINT_BIN" ]; then setpin analog-system-endpoint "$(cat "$CACHE/endpoint-rev")"; fi
 
 SET="$OUT_BR/images/dmrboot-$VERSION.tar.gz"

@@ -20,3 +20,7 @@ CONFIG_FEATURE_HTTPD_CONFIG_WITH_MIME_TYPES=y
 
 # Bound optional EEPROM mailbox reads.
 CONFIG_TIMEOUT=y
+
+# The kernel's modules are XZ compressed; without this modprobe cannot load
+# them (the camera viewer's screen driver is one).
+CONFIG_FEATURE_SEAMLESS_XZ=y
