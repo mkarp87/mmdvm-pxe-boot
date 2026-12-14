@@ -266,14 +266,19 @@ fn check_role(c: &DeviceConfig, v: &mut Vec<Check>) {
         }
         DeviceRole::CameraWall => {
             let w = &c.camwall;
-            let picked_on_pi = !w.page_password.is_empty()
-                && w.cameras.trim().is_empty()
-                && w.custom_yaml.trim().is_empty();
-            if picked_on_pi {
+            // An empty list never blocks approval: the cameras can be picked
+            // later on the Pi, at the site where they are.
+            let empty = w.cameras.trim().is_empty() && w.custom_yaml.trim().is_empty();
+            if empty && w.page_password.is_empty() {
+                warn(
+                    v,
+                    "No cameras, and the Pi's camera page is off: set a camera page password to pick them on the Pi",
+                );
+            } else if empty {
                 warn(v, "No cameras yet: pick them on the Pi's camera page");
             }
             match crate::camwall::yaml(&c.camwall) {
-                Err(_) if picked_on_pi => {}
+                Err(_) if empty => {}
                 Ok(_) if !c.camwall.custom_yaml.trim().is_empty() => warn(
                     v,
                     "Using your own viewpie.yaml: it is only checked when the Pi starts it",
@@ -607,6 +612,21 @@ mod tests {
     fn master_hostname_rejected() {
         let mut c = good();
         c.dmr.master_address = "master.example.org".into();
+        assert!(has_errors(&check(&c, &[])));
+    }
+
+    #[test]
+    fn camera_viewer_needs_no_cameras_to_be_approved() {
+        let mut c = DeviceConfig {
+            role: DeviceRole::CameraWall,
+            hostname: "cams".into(),
+            ..Default::default()
+        };
+        assert!(!has_errors(&check(&c, &[])));
+        c.camwall.page_password = "salt$hash".into();
+        assert!(!has_errors(&check(&c, &[])));
+        // A list that is filled in is still checked.
+        c.camwall.cameras = "porch http://wrong".into();
         assert!(has_errors(&check(&c, &[])));
     }
 }

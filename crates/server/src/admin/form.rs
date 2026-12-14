@@ -517,7 +517,7 @@ pub fn render(
                         button.btn type="button" onclick="this.form.elements.unifi_load.value='1';this.form.submit()" { "Load cameras from UniFi" }
                     }
                 }
-                (area("cw_cameras", "Cameras, one per line: name address [fullscreen address]", &c.camwall.cameras, 6,
+                (area("cw_cameras", "Cameras, one per line: name address [fullscreen address]. Optional: leave empty to pick them on the Pi", &c.camwall.cameras, 6,
                     "porch rtsps://192.0.2.10:7441/yourStreamKey?enableSrtp"))
                 div.fields style="margin-top:10px" {
                     (text("cw_rotation", "Seconds per camera when a tile rotates", &c.camwall.rotation_interval.to_string(), "s"))
