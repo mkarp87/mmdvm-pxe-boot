@@ -415,11 +415,11 @@ Pis only. The Wi-Fi password is stored on the card in plain text.
 
 The image build and the Wi-Fi start-up have not yet been run on real hardware.
 
-## Camera wall
+## Unifi Camera Viewer
 
-The camera wall role shows RTSP cameras on the Pi's HDMI screen using
+The Unifi Camera Viewer role shows RTSP cameras on the Pi's HDMI screen using
 [viewpie](https://github.com/snoack/viewpie). Build an image of type
-**Camera wall (viewpie)**, make it active, then choose that role for the Pi.
+**Unifi Camera Viewer**, make it active, then choose that role for the Pi.
 
 - **Cameras:** one per line, `name address [fullscreen address]`.
 - **Layout:** leave empty for an even grid, or draw one (`a a b / a a c / d e .`)

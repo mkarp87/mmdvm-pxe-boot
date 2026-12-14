@@ -112,7 +112,7 @@ impl DeviceRole {
             DeviceRole::Adsb => "ADS-B receiver (readsb, open aggregators)",
             DeviceRole::FlightAware => "FlightAware PiAware",
             DeviceRole::MeshcoreDisplay => "MeshCore message display",
-            DeviceRole::CameraWall => "Camera wall (viewpie)",
+            DeviceRole::CameraWall => "Unifi Camera Viewer",
         }
     }
     pub fn as_str(self) -> &'static str {

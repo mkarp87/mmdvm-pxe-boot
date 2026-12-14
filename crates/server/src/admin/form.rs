@@ -488,9 +488,9 @@ pub fn render(
                 p.muted.small style="margin:0" { "Needs a MeshCore display boot image. A local certificate is read and trusted when you save; after renewing it, empty the fingerprint and save again. After changing Wi-Fi, build the SD card again." }
             }
             details open data-roles="camera_wall" hidden[c.role != DeviceRole::CameraWall] {
-                summary { "Camera wall" }
+                summary { "Unifi Camera Viewer" }
                 (area("cw_cameras", "Cameras, one per line: name address [fullscreen address]", &c.camwall.cameras, 6,
-                    "porch rtsp://user:password@192.0.2.10:554/stream1"))
+                    "porch rtsps://192.0.2.10:7441/yourStreamKey?enableSrtp"))
                 div.fields style="margin-top:10px" {
                     (text("cw_rotation", "Seconds per camera when a tile rotates", &c.camwall.rotation_interval.to_string(), "s"))
                     (text("cw_spacing", "Gap between tiles (pixels)", &c.camwall.spacing.to_string(), "s"))
@@ -506,7 +506,7 @@ pub fn render(
                     summary { "Advanced: your own viewpie.yaml" }
                     (area("cw_yaml", "Replaces everything above", &c.camwall.custom_yaml, 12, ""))
                 }
-                p.muted.small style="margin:0" { "Needs a Camera wall boot image. A Pi 3B+, 4 or 5 is recommended. H.264 is decoded in hardware on a Pi 3 and 4, H.265 on a Pi 4 and 5." }
+                p.muted.small style="margin:0" { "Needs a Unifi Camera Viewer boot image. A Pi 3B+, 4 or 5 is recommended. H.264 is decoded in hardware on a Pi 3 and 4, H.265 on a Pi 4 and 5." }
             }
             div data-roles="meshcore_display camera_wall" hidden[!matches!(c.role, DeviceRole::MeshcoreDisplay | DeviceRole::CameraWall)] {
                 div.fields {
