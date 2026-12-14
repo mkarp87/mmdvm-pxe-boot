@@ -88,9 +88,7 @@ impl<'a> Canvas<'a> {
             fonts,
             scale,
         };
-        for p in c.pixels.chunks_exact_mut(3) {
-            p.copy_from_slice(&BG);
-        }
+        c.pixels.as_chunks_mut::<3>().0.fill(BG);
         c
     }
 

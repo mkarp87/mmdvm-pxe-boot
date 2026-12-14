@@ -141,7 +141,7 @@ impl Screen {
         let f = self.format;
         let mut line = vec![0u8; self.width * f.bytes];
         for (y, row) in rgb.chunks_exact(self.width * 3).enumerate() {
-            for (out, pixel) in line.chunks_exact_mut(f.bytes).zip(row.chunks_exact(3)) {
+            for (out, pixel) in line.chunks_exact_mut(f.bytes).zip(row.as_chunks::<3>().0) {
                 out.copy_from_slice(&f.pixel(pixel).to_le_bytes()[..f.bytes]);
             }
             self.file
