@@ -616,7 +616,9 @@ dependencies = [
  "ipnet",
  "maud",
  "rand",
+ "rcgen",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "sha-crypt",
@@ -627,6 +629,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ureq",
+ "webpki-roots",
  "zip",
 ]
 

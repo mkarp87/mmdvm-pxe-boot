@@ -11,7 +11,7 @@ use dmrboot_core::ini::{
 };
 use dmrboot_core::validate::{check, has_errors, Level};
 use dmrboot_core::wire::{BootSource, CommandKind, ConfigSource, LinkState, SdState};
-use dmrboot_core::{Mode, PiModel};
+use dmrboot_core::{DeviceRole, Mode, PiModel};
 use maud::{html, Markup};
 
 use super::auth::Admin;
@@ -20,6 +20,7 @@ use super::layout::{age, badge, link_badge, local_date, shell};
 use super::{back, nav, Msg, PageResult};
 use crate::db::Device;
 use crate::images::Images;
+use crate::remote_cert;
 use crate::{sdimage, AppState};
 
 fn mode_link(d: &Device, mode: Mode) -> LinkState {
@@ -671,7 +672,7 @@ pub async fn save(
     let Some(d) = state.db.device(id)? else {
         return Ok(back("/devices", "No such device"));
     };
-    let (cfg, errors) = form::parse(&f, &d.config, false);
+    let (mut cfg, errors) = form::parse(&f, &d.config, false);
     let action = f.get("action").map(String::as_str).unwrap_or("save");
     let image_pin = f.get("image_pin").filter(|v| !v.is_empty()).cloned();
     let sd_pw = f.contains_key("sd_password");
@@ -691,6 +692,31 @@ pub async fn save(
         return Ok(
             render_device(&state, &user.username, &d, &cfg, &problems, None).into_response(),
         );
+    }
+
+    let mut cert_note = String::new();
+    if cfg.role == DeviceRole::MeshcoreDisplay
+        && remote_cert::wanted(&cfg.meshcore, &d.config.meshcore)
+    {
+        let url = cfg.meshcore.url.clone();
+        match tokio::task::spawn_blocking(move || remote_cert::read(&url)).await? {
+            Ok(found) => {
+                cert_note = match &found {
+                    Some(f) => format!(" Read and trusted RemoteTerm's certificate ({f})."),
+                    None => " RemoteTerm's certificate is publicly trusted.".into(),
+                };
+                cfg.meshcore.fingerprint = found.unwrap_or_default();
+            }
+            Err(e) => {
+                // An old address's fingerprint must not be kept for a new one.
+                if cfg.meshcore.url != d.config.meshcore.url {
+                    cfg.meshcore.fingerprint.clear();
+                }
+                cert_note = format!(
+                    " Could not read RemoteTerm's certificate ({e}); check the address and save again."
+                );
+            }
+        }
     }
 
     state
@@ -723,7 +749,10 @@ pub async fn save(
             "Saved. Still pending."
         }
     };
-    Ok(back(&format!("/devices/{id}"), msg))
+    Ok(back(
+        &format!("/devices/{id}"),
+        &format!("{msg}{cert_note}"),
+    ))
 }
 
 /// Files read from a Pi-Star backup; everything else in the zip is ignored.

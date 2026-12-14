@@ -294,7 +294,10 @@ fn check_role(c: &DeviceConfig, v: &mut Vec<Check>) {
                     "Certificate checking is off: anyone on the network can impersonate RemoteTerm",
                 );
             } else if url.starts_with("https://") && m.fingerprint.trim().is_empty() {
-                warn(v, "A local certificate needs its fingerprint here, or the Pi will refuse to connect");
+                warn(
+                    v,
+                    "No certificate fingerprint yet: saving reads it from RemoteTerm",
+                );
             }
             let n = &c.network;
             if !n.wifi_ssid.trim().is_empty() {

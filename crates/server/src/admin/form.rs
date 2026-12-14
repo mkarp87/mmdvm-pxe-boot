@@ -427,7 +427,7 @@ pub fn render(
                 summary { "MeshCore message display" }
                 div.fields style="margin-top:10px" {
                     (text("mc_url", "RemoteTerm address (https://192.0.2.10:8000)", &c.meshcore.url, ""))
-                    (text("mc_fingerprint", "Certificate SHA-256 fingerprint", &c.meshcore.fingerprint, ""))
+                    (text("mc_fingerprint", "Certificate fingerprint (leave empty: read on save)", &c.meshcore.fingerprint, ""))
                     (text("mc_username", "RemoteTerm user (if it has a login)", &c.meshcore.username, ""))
                     label.field {
                         span { "RemoteTerm password" }
@@ -447,7 +447,7 @@ pub fn render(
                     }
                     (text("wifi_country", "Wi-Fi country (US)", &c.network.wifi_country, "s"))
                 }
-                p.muted.small style="margin:0" { "Needs a MeshCore display boot image. Get the fingerprint on any computer: openssl s_client -connect HOST:8000 </dev/null | openssl x509 -noout -fingerprint -sha256. Wi-Fi settings reach a Pi through its SD card (meshcore.conf), so build the card again after changing them." }
+                p.muted.small style="margin:0" { "Needs a MeshCore display boot image. A local certificate is read and trusted when you save; after renewing it, empty the fingerprint and save again. Wi-Fi settings reach a Pi through its SD card (meshcore.conf), so build the card again after changing them." }
             }
             details open[c.role.has_map()] {
                 summary { "ADS-B receiver (both ADS-B roles)" }

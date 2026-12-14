@@ -394,13 +394,11 @@ radio, so RemoteTerm needs that endpoint (the `display-feed` branch).
 2. Approve the Pi with that role and fill in the RemoteTerm address, its login
    if it has one, and the certificate fingerprint.
 
-A certificate made on the RemoteTerm machine is not publicly trusted, so give
-its SHA-256 fingerprint; the Pi then accepts exactly that certificate. Change
-it when the certificate is renewed.
-
-```
-openssl s_client -connect HOST:8000 </dev/null | openssl x509 -noout -fingerprint -sha256
-```
+A certificate made on the RemoteTerm machine is not publicly trusted. When you
+save the device page, the boot server connects to RemoteTerm, reads that
+certificate and tells the Pi to accept exactly that one. The first certificate
+seen is trusted, so save while the network is one you trust. After renewing the
+certificate, empty the fingerprint field and save again.
 
 | Pi | Boots from | Network |
 |----|------------|---------|

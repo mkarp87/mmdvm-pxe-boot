@@ -13,6 +13,7 @@ mod fwfetch;
 mod heard;
 mod images;
 mod radioid;
+mod remote_cert;
 mod sdimage;
 mod tftp;
 mod ubootguard;

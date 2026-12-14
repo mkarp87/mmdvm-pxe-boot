@@ -9,6 +9,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use dmrboot_core::meshcore::{parse_url, Url};
 use dmrboot_core::model::MeshcoreConfig;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{verify_tls12_signature, verify_tls13_signature, CryptoProvider};
@@ -20,53 +21,6 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 /// The whole request, so a server that trickles bytes cannot stall the screen.
 const DEADLINE: Duration = Duration::from_secs(20);
 const MAX_RESPONSE: usize = 2 * 1024 * 1024;
-
-#[derive(Debug, PartialEq)]
-pub struct Url {
-    pub tls: bool,
-    pub host: String,
-    pub port: u16,
-    /// Path prefix without a trailing slash, for a reverse proxy.
-    pub base: String,
-}
-
-pub fn parse_url(url: &str) -> Result<Url, String> {
-    let url = url.trim();
-    let (tls, rest) = if let Some(r) = url.strip_prefix("https://") {
-        (true, r)
-    } else if let Some(r) = url.strip_prefix("http://") {
-        (false, r)
-    } else {
-        return Err("the address must start with http:// or https://".into());
-    };
-    if rest.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err("the address has a space in it".into());
-    }
-    let (authority, base) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-    let default = if tls { 443 } else { 80 };
-    let (host, port) = if let Some(v6) = authority.strip_prefix('[') {
-        let (h, after) = v6.split_once(']').ok_or("bad IPv6 address")?;
-        (h, after.strip_prefix(':'))
-    } else {
-        match authority.split_once(':') {
-            Some((h, p)) => (h, Some(p)),
-            None => (authority, None),
-        }
-    };
-    if host.is_empty() || host.contains('@') {
-        return Err("bad host name in the address".into());
-    }
-    let port = match port {
-        Some(p) => p.parse().map_err(|_| "bad port in the address")?,
-        None => default,
-    };
-    Ok(Url {
-        tls,
-        host: host.to_string(),
-        port,
-        base: base.trim_end_matches('/').to_string(),
-    })
-}
 
 /// Accepts one pinned certificate, or (only if asked to) any certificate.
 #[derive(Debug)]
@@ -278,19 +232,6 @@ pub fn get(m: &MeshcoreConfig, path: &str) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use std::net::TcpListener;
-
-    #[test]
-    fn urls() {
-        let u = parse_url("https://192.0.2.10:8000/").unwrap();
-        assert_eq!((u.tls, u.port, u.base.as_str()), (true, 8000, ""));
-        let u = parse_url("http://[2001:db8::1]/rt/").unwrap();
-        assert_eq!(
-            (u.host.as_str(), u.port, u.base.as_str()),
-            ("2001:db8::1", 80, "/rt")
-        );
-        assert!(parse_url("192.0.2.10").is_err());
-        assert!(parse_url("https://a b/").is_err());
-    }
 
     #[test]
     fn basic_auth_encoding() {
