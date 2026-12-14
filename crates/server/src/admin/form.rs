@@ -380,13 +380,7 @@ pub fn render(
     template: bool,
     numbered: bool,
 ) -> Markup {
-    let n = |i: u8, s: &str| {
-        if numbered {
-            format!("{i}. {s}")
-        } else {
-            s.to_string()
-        }
-    };
+    let step = numbered.then_some("step");
     let has_pw = !c.dmr.master_password.is_empty();
     html! {
         section.card.pad {
@@ -401,7 +395,7 @@ pub fn render(
                     }
                 }
             }
-            p.muted.small style="margin:0" { "The boot image holds every program; this picks which one runs. Save, and the Pi switches without a new image. Only the settings of the chosen role are used; the modem, DMR, P25 and screen sections below apply to the MMDVM role." }
+            p.muted.small style="margin:0" { "Only the settings for the chosen role are shown. The Pi also needs a boot image that has that role's programs." }
             @if !template {
                 div.fields {
                     label.field {
@@ -416,14 +410,14 @@ pub fn render(
                 }
                 p.muted.small style="margin:0" { "What U-Boot on this Pi's card tries, in order. Network boots the server's image over HTTP; slot 1 is the card's current image, slot 2 the other one. Saved changes are written to the card while the Pi is online." }
             }
-            details open[c.role == DeviceRole::AnalogEndpoint] {
+            details open data-roles="analog_endpoint" hidden[c.role != DeviceRole::AnalogEndpoint] {
                 summary { "Analog repeater endpoint" }
                 label.field style="margin-top:10px" {
                     span { "endpoint.toml (ports, links, patches; see the analog-system-endpoint example)" }
                     textarea name="endpoint_toml" rows="18" style="font-family:monospace;width:100%" { (c.analog_endpoint.toml) }
                 }
             }
-            details open[c.role == DeviceRole::MeshcoreDisplay] {
+            details open data-roles="meshcore_display" hidden[c.role != DeviceRole::MeshcoreDisplay] {
                 summary { "MeshCore message display" }
                 div.fields style="margin-top:10px" {
                     (text("mc_url", "RemoteTerm address (https://192.0.2.10:8000)", &c.meshcore.url, ""))
@@ -449,7 +443,7 @@ pub fn render(
                 }
                 p.muted.small style="margin:0" { "Needs a MeshCore display boot image. A local certificate is read and trusted when you save; after renewing it, empty the fingerprint and save again. Wi-Fi settings reach a Pi through its SD card (meshcore.conf), so build the card again after changing them." }
             }
-            details open[c.role.has_map()] {
+            details open data-roles="adsb flightaware" hidden[!c.role.has_map()] {
                 summary { "ADS-B receiver (both ADS-B roles)" }
                 div.fields style="margin-top:10px" {
                     (text("adsb_lat", "Latitude", &c.adsb.latitude.to_string(), ""))
@@ -464,7 +458,7 @@ pub fn render(
                 (check("feed_airplanes_live", "Feed airplanes.live", c.adsb.feed_airplanes_live))
                 p.muted.small style="margin:0" { "Aggregator feeds apply to the readsb role. Both roles show a live map on port 8080 of the Pi (link on the device page)." }
             }
-            details open[c.role == DeviceRole::FlightAware] {
+            details open data-roles="flightaware" hidden[c.role != DeviceRole::FlightAware] {
                 summary { "FlightAware PiAware" }
                 div.fields style="margin-top:10px" {
                     (text("fa_feeder_id", "Feeder ID (empty = PiAware gets one, saved here)", &c.flightaware.feeder_id, ""))
@@ -476,7 +470,7 @@ pub fn render(
         }
 
         section.card.pad {
-            h2 { (n(2, "Network")) }
+            h2 class=[step] { "Network" }
             div.fields {
                 @if !template {
                     (text("hostname", "Hostname", &c.hostname, ""))
@@ -492,8 +486,8 @@ pub fn render(
             }
         }
 
-        section.card.pad {
-            h2 { (n(3, "Modem")) }
+        section.card.pad data-roles="mmdvm" hidden[c.role != DeviceRole::Mmdvm] {
+            h2 class=[step] { "Modem" }
             div.fields {
                 label.field {
                     span { "Connection" }
@@ -577,8 +571,8 @@ pub fn render(
             }
         }
 
-        section.card.pad {
-            h2 { (n(4, "Modes")) }
+        section.card.pad data-roles="mmdvm" hidden[c.role != DeviceRole::Mmdvm] {
+            h2 class=[step] { "Modes" }
             div.box {
                 div.head { h2 { "DMR" } (check("dmr_enabled", "Enabled", c.dmr.enabled)) }
                 div.fields {
@@ -652,8 +646,8 @@ pub fn render(
             }
         }
 
-        section.card.pad {
-            h2 { (n(5, "Radio and station")) }
+        section.card.pad data-roles="mmdvm" hidden[c.role != DeviceRole::Mmdvm] {
+            h2 class=[step] { "Radio and station" }
             div.fields {
                 (text("callsign", "Callsign", &c.general.callsign, "s"))
                 (text("rx_freq", "RX frequency (MHz)", &hz_to_mhz(c.general.rx_frequency), ""))
@@ -681,7 +675,7 @@ pub fn render(
             }
         }
 
-        (screen_section(c, &n(6, "Screen")))
+        (screen_section(c, "Screen", step))
     }
 }
 
@@ -689,7 +683,7 @@ fn opt_str(v: Option<u32>) -> String {
     v.map(|v| v.to_string()).unwrap_or_default()
 }
 
-fn screen_section(c: &DeviceConfig, title: &str) -> Markup {
+fn screen_section(c: &DeviceConfig, title: &str, step: Option<&str>) -> Markup {
     let d = &c.display;
     let kinds = [
         DisplayKind::None,
@@ -699,8 +693,8 @@ fn screen_section(c: &DeviceConfig, title: &str) -> Markup {
         DisplayKind::FrameBuffer,
     ];
     html! {
-        section.card.pad {
-            h2 { (title) }
+        section.card.pad data-roles="mmdvm" hidden[c.role != DeviceRole::Mmdvm] {
+            h2 class=[step] { (title) }
             div.fields {
                 label.field {
                     span { "Screen" }

@@ -81,6 +81,9 @@ pre.code{margin:0;padding:12px;background:var(--bg);border:1px solid var(--line2
 details summary{cursor:pointer;color:var(--soft)}
 .login{max-width:380px;margin:12vh auto;padding:28px;display:flex;flex-direction:column;gap:16px}
 .flash{position:sticky;top:0;z-index:5}
+[hidden]{display:none!important}
+#devform,form[action="/templates"]{counter-reset:step}
+h2.step::before{counter-increment:step;content:counter(step) ". "}
 "#;
 
 pub struct Nav {
@@ -101,6 +104,8 @@ pub fn bare_page(title: &str, body: Markup) -> Markup {
             }
             body { (body)
                 script { (PreEscaped(r#"document.querySelectorAll('time[data-local-ts]').forEach(function(t){var d=new Date(Number(t.dataset.localTs)*1000);if(!isNaN(d.getTime())){t.title=d.toISOString();t.textContent=d.toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'});}});"#)) }
+                // Show only the settings of the chosen device role. Hidden fields are still saved.
+                script { (PreEscaped(r#"var role=document.querySelector('select[name=role]');if(role){var show=function(){document.querySelectorAll('[data-roles]').forEach(function(e){e.hidden=e.dataset.roles.split(' ').indexOf(role.value)<0;});};role.addEventListener('change',show);show();}"#)) }
             }
         }
     }

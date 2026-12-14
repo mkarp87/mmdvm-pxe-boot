@@ -331,10 +331,10 @@ fn render_device(
         }
         @for e in form_errors { p.notice.err { (e) } }
         @if wrong_image {
-            p.notice.warn { "The boot image " span.mono { (boots.as_deref().unwrap_or("")) } " has no " (cfg.role.label()) " programs. Build an image of that type, or pin this device to one, in section 7." }
+            p.notice.warn { "The boot image " span.mono { (boots.as_deref().unwrap_or("")) } " has no " (cfg.role.label()) " programs. Build an image of that type, or pin this device to one, under Boot image below." }
         }
 
-        details.card.pad {
+        details.card.pad data-roles="mmdvm" hidden[cfg.role != DeviceRole::Mmdvm] {
             summary { strong { "Import a Pi-Star backup" } }
             form method="post" enctype="multipart/form-data" action={"/devices/" (d.id) "/import-pistar"} style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px" {
                 input type="file" name="file" accept=".zip" required;
@@ -346,7 +346,7 @@ fn render_device(
             div.grow {
                 form #devform method="post" action={"/devices/" (d.id)} style="display:flex;flex-direction:column;gap:18px" {
                     section.card.pad {
-                        h2 { "1. Confirm it is the right Pi" }
+                        h2.step { "Confirm it is the right Pi" }
                         div.row style="align-items:center" {
                             div.fp.big { (d.fingerprint) }
                             p.muted style="margin:0;flex:1 1 280px" { "The Pi's status page shows a fingerprint code made from its serial number. It must match this one." }
@@ -361,7 +361,7 @@ fn render_device(
                         input type="hidden" name="dmr_password_import" value=(cfg.dmr.master_password);
                     }
                     section.card.pad {
-                        h2 { "7. Boot image and SD fallback" }
+                        h2.step { "Boot image and SD fallback" }
                         div.fields {
                             label.field {
                                 span { "Group" }
@@ -386,8 +386,10 @@ fn render_device(
                             }
                         }
                         p.muted.small style="margin:0" { "A pin here overrides the group. Groups are set up on the Groups page." }
-                        label.check { input type="checkbox" name="sd_password" checked[d.sd_include_password]; "Include the master password on this device's SD image" }
-                        p.muted.small style="margin:0" { "Off by default. With it on, the Pi can log in to the master during a cold boot even if this server is down. A lost card exposes this device's password." }
+                        div data-roles="mmdvm analog_endpoint meshcore_display" hidden[cfg.role.has_map()] {
+                            label.check { input type="checkbox" name="sd_password" checked[d.sd_include_password]; "Include this device's passwords on its SD image" }
+                            p.muted.small style="margin:0" { "Off by default. With it on, the Pi can log in to its server during a cold boot even if this boot server is down. A lost card exposes the passwords." }
+                        }
                     }
                     div.actions {
                         @if pending {
@@ -400,7 +402,7 @@ fn render_device(
                     }
                 }
                 @if d.is_approved() {
-                    section.card {
+                    section.card data-roles="mmdvm" hidden[cfg.role != DeviceRole::Mmdvm] {
                         div.bar {
                             h2 { "Last heard (RF)" }
                             div.actions {
@@ -443,7 +445,9 @@ fn render_device(
             aside.aside {
                 section.card.pad {
                     h2 { "Checks" }
-                    div.checks style="display:flex;flex-direction:column;gap:10px" {
+                    // The checks are for the role on this page as loaded.
+                    p.muted.small style="margin:0" data-roles=(other_roles(cfg.role)) hidden { "Save to run the checks for this role." }
+                    div.checks data-roles=(cfg.role.as_str()) style="display:flex;flex-direction:column;gap:10px" {
                         @for c in &checks {
                             div {
                                 @match c.level {
@@ -501,6 +505,7 @@ fn render_device(
                     pre.code { (cmdline_txt(Some(cfg), &params)) }
                     div.lbl { "config.txt" }
                     pre.code { (config_txt(Some(cfg), &params)) }
+                    div data-roles="mmdvm" hidden[cfg.role != DeviceRole::Mmdvm] {
                     details {
                         summary { "MMDVM-Host.ini" }
                         pre.code { (mmdvm_ini(&masked)) }
@@ -513,11 +518,21 @@ fn render_device(
                         @if cfg.dstar.enabled { details { summary { "DStarGateway.ini" } pre.code { (dstar_gateway_ini(&cfg.without_secrets())) } } }
                         @if cfg.nxdn.enabled { details { summary { "NXDNGateway.ini" } pre.code { (nxdn_gateway_ini(cfg)) } } }
                     }
+                    }
                 }
             }
         }
     };
     shell(&title, &nav(state, user, "devices"), flash, body)
+}
+
+fn other_roles(role: DeviceRole) -> String {
+    DeviceRole::ALL
+        .iter()
+        .filter(|r| **r != role)
+        .map(|r| r.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn status_panel(d: &Device) -> Markup {
@@ -619,7 +634,7 @@ fn commands_panel(state: &AppState, d: &Device) -> Markup {
             h2 { "Actions" }
             form.actions method="post" action={"/devices/" (d.id) "/command"} {
                 button.btn type="submit" name="kind" value="restart_modes" { "Restart modes" }
-                button.btn type="submit" name="kind" value="detect_modem" { "Detect modem" }
+                button.btn type="submit" name="kind" value="detect_modem" hidden[d.config.role != DeviceRole::Mmdvm] { "Detect modem" }
                 button.btn.danger type="submit" name="kind" value="reboot" { "Reboot Pi" }
             }
             p.muted.small style="margin:0" { "Delivered through the Pi's outbound watch connection, or on its next heartbeat. Flashing is on the Modem firmware page." }
