@@ -57,6 +57,7 @@ add_role() { ROLES="${ROLES:+$ROLES, }\"$1\""; }
 [ -x "$TARGET_DIR/usr/bin/readsb" ] && add_role adsb
 [ -x "$TARGET_DIR/usr/bin/piaware" ] && add_role flightaware
 [ -x "$TARGET_DIR/usr/bin/meshcore-display" ] && add_role meshcore_display
+[ -x "$TARGET_DIR/opt/viewpie/viewpie" ] && add_role camera_wall
 cat > "$OUT/manifest.json" <<JSON
 {
   "version": "$VERSION",

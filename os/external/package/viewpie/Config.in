@@ -1,0 +1,15 @@
+config BR2_PACKAGE_VIEWPIE
+	bool "viewpie"
+	depends on BR2_aarch64
+	help
+	  RTSP camera wall (https://github.com/snoack/viewpie) with the
+	  Raspberry Pi video libraries it needs, collected by fetch.sh. Kept
+	  in /opt/viewpie with its own C library. os/builder-entrypoint.sh
+	  runs fetch.sh first.
+
+if BR2_PACKAGE_VIEWPIE
+
+config BR2_PACKAGE_VIEWPIE_DIR
+	string "folder fetch.sh filled"
+
+endif

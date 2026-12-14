@@ -264,6 +264,26 @@ fn check_role(c: &DeviceConfig, v: &mut Vec<Check>) {
                 "Changes made in the endpoint's own web page are lost at reboot; keep the configuration here",
             );
         }
+        DeviceRole::CameraWall => {
+            match crate::camwall::yaml(&c.camwall) {
+                Ok(_) if !c.camwall.custom_yaml.trim().is_empty() => warn(
+                    v,
+                    "Using your own viewpie.yaml: it is only checked when the Pi starts it",
+                ),
+                Ok(_) => ok(v, "Cameras and layout are valid"),
+                Err(errors) => {
+                    for e in errors {
+                        err(v, &e);
+                    }
+                }
+            }
+            if !c.network.wifi_ssid.is_empty() {
+                warn(
+                    v,
+                    "Several camera streams over Wi-Fi can stutter; a cable is better",
+                );
+            }
+        }
         DeviceRole::MeshcoreDisplay => {
             let m = &c.meshcore;
             let url = m.url.trim();

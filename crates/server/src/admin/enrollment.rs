@@ -118,8 +118,9 @@ async fn page_handler(state: &AppState, user: &str, flash: Option<&str>) -> Page
             div.actions {
                 a.btn.primary href="/sd/universal" { "Build and download universal SD image" }
                 a.btn href="/sd/universal?role=meshcore_display" { "MeshCore display card" }
+                a.btn href="/sd/universal?role=camera_wall" { "Camera wall card" }
             }
-            p.muted.small style="margin:0" { "For a display on Wi-Fi (such as a Pi Zero 2 W), use the MeshCore display card and fill in meshcore.conf on it before first boot." }
+            p.muted.small style="margin:0" { "For a Pi on Wi-Fi, use the MeshCore display or Camera wall card and fill in the Wi-Fi lines in meshcore.conf or wifi.conf on it before first boot." }
             p.muted.small style="margin:0" { "Write the .img.gz with Raspberry Pi Imager or balenaEtcher. Per-device cards are on each device's page." }
         }
         section.card.pad {

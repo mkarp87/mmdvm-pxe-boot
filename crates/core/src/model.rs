@@ -80,6 +80,7 @@ pub struct DeviceConfig {
     pub adsb: AdsbConfig,
     pub flightaware: FlightAwareConfig,
     pub meshcore: MeshcoreConfig,
+    pub camwall: crate::camwall::CameraWallConfig,
     /// Pi 3B+ card boot order ("net,main,spare"); empty uses the site default.
     pub boot_order: String,
 }
@@ -99,6 +100,8 @@ pub enum DeviceRole {
     FlightAware,
     /// A screen showing MeshCore messages from a RemoteTerm server.
     MeshcoreDisplay,
+    /// RTSP cameras on the screen (viewpie).
+    CameraWall,
 }
 
 impl DeviceRole {
@@ -109,6 +112,7 @@ impl DeviceRole {
             DeviceRole::Adsb => "ADS-B receiver (readsb, open aggregators)",
             DeviceRole::FlightAware => "FlightAware PiAware",
             DeviceRole::MeshcoreDisplay => "MeshCore message display",
+            DeviceRole::CameraWall => "Camera wall (viewpie)",
         }
     }
     pub fn as_str(self) -> &'static str {
@@ -118,6 +122,7 @@ impl DeviceRole {
             DeviceRole::Adsb => "adsb",
             DeviceRole::FlightAware => "flightaware",
             DeviceRole::MeshcoreDisplay => "meshcore_display",
+            DeviceRole::CameraWall => "camera_wall",
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
@@ -127,6 +132,7 @@ impl DeviceRole {
             "adsb" => Some(DeviceRole::Adsb),
             "flightaware" => Some(DeviceRole::FlightAware),
             "meshcore_display" => Some(DeviceRole::MeshcoreDisplay),
+            "camera_wall" => Some(DeviceRole::CameraWall),
             _ => None,
         }
     }
@@ -213,12 +219,13 @@ impl Default for FlightAwareConfig {
 }
 
 impl DeviceRole {
-    pub const ALL: [DeviceRole; 5] = [
+    pub const ALL: [DeviceRole; 6] = [
         DeviceRole::Mmdvm,
         DeviceRole::AnalogEndpoint,
         DeviceRole::Adsb,
         DeviceRole::FlightAware,
         DeviceRole::MeshcoreDisplay,
+        DeviceRole::CameraWall,
     ];
 
     /// Roles that serve an aircraft map on [`crate::roles::MAP_PORT`].
@@ -279,6 +286,7 @@ impl DeviceConfig {
         let mut c = self.clone();
         c.dmr.master_password.clear();
         c.meshcore.password.clear();
+        c.camwall = crate::camwall::redact(&c.camwall);
         c.network.wifi_psk.clear();
         c.dstar.ircddb_password.clear();
         c.analog_endpoint.toml = crate::roles::redact_secrets(&c.analog_endpoint.toml);

@@ -183,6 +183,7 @@ fn write_secret(path: &str, content: &str) -> std::io::Result<()> {
 
 /// MIME types busybox httpd does not know by itself, for the map pages.
 const MESHCORE_JSON: &str = "/run/dmrboot/meshcore.json";
+const VIEWPIE_YAML: &str = "/run/dmrboot/viewpie.yaml";
 
 const HTTPD_MIME: &str = ".json:application/json\n.geojson:application/json\n.js:application/javascript\n.css:text/css\n.svg:image/svg+xml\n.png:image/png\n.ico:image/x-icon\n";
 
@@ -211,6 +212,12 @@ fn write_files(c: &DeviceConfig) -> std::io::Result<()> {
         DeviceRole::Adsb => {
             std::fs::write(HTTPD_CONF, HTTPD_MIME)?;
             return std::fs::create_dir_all(READSB_DIR);
+        }
+        DeviceRole::CameraWall => {
+            // With mistakes in it the file stays empty and viewpie says that
+            // no wall is configured; the device page lists the mistakes.
+            let yaml = dmrboot_core::camwall::yaml(&c.camwall).unwrap_or_default();
+            return write_secret(VIEWPIE_YAML, &yaml);
         }
         DeviceRole::MeshcoreDisplay => {
             let json = serde_json::to_string(&c.meshcore).map_err(std::io::Error::other)?;
@@ -286,6 +293,14 @@ fn procs_for(c: &DeviceConfig) -> Vec<Proc> {
                 readsb_args(&c.adsb),
             ));
             v.push(map_server(TAR1090_HTML));
+            return v;
+        }
+        DeviceRole::CameraWall => {
+            v.push(Proc::with_args(
+                "viewpie",
+                env("DMRBOOT_VIEWPIE", "/usr/bin/viewpie"),
+                vec!["--config".into(), VIEWPIE_YAML.into()],
+            ));
             return v;
         }
         DeviceRole::MeshcoreDisplay => {

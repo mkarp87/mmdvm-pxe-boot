@@ -386,7 +386,7 @@ fn render_device(
                             }
                         }
                         p.muted.small style="margin:0" { "A pin here overrides the group. Groups are set up on the Groups page." }
-                        div data-roles="mmdvm analog_endpoint meshcore_display" hidden[cfg.role.has_map()] {
+                        div data-roles="mmdvm analog_endpoint meshcore_display camera_wall" hidden[cfg.role.has_map()] {
                             label.check { input type="checkbox" name="sd_password" checked[d.sd_include_password]; "Include this device's passwords on its SD image" }
                             p.muted.small style="margin:0" { "Off by default. With it on, the Pi can log in to its server during a cold boot even if this boot server is down. A lost card exposes the passwords." }
                         }

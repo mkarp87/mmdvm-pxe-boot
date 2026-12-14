@@ -3,6 +3,7 @@
 
 pub mod boot;
 pub mod build;
+pub mod camwall;
 pub mod eeprom;
 pub mod fingerprint;
 pub mod ini;

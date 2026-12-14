@@ -1,6 +1,7 @@
 //! The device settings form (used by the device editor and the defaults
 //! template): rendering from a [`DeviceConfig`] and parsing back.
 
+use dmrboot_core::camwall::WallScreen;
 use std::collections::HashMap;
 
 use dmrboot_core::profiles::BoardProfile;
@@ -132,6 +133,35 @@ pub fn parse(f: &FormMap, existing: &DeviceConfig, template: bool) -> (DeviceCon
         c.meshcore.insecure = p.b("mc_insecure");
         c.meshcore.show_direct = p.b("mc_show_direct");
         c.meshcore.timezone = p.s("mc_timezone");
+    }
+    if p.f.contains_key("cw_cameras") {
+        let w = &mut c.camwall;
+        let text = |p: &Parser, k: &str| p.s(k).replace('\r', "");
+        w.cameras = text(&p, "cw_cameras");
+        for (n, screen) in [&mut w.screen1, &mut w.screen2].into_iter().enumerate() {
+            let n = n + 1;
+            screen.connector = p.s(&format!("cw_connector{n}"));
+            screen.mode = p.s(&format!("cw_mode{n}"));
+            screen.layout = text(&p, &format!("cw_layout{n}"));
+            screen.tiles = text(&p, &format!("cw_tiles{n}"));
+        }
+        for (key, target) in [
+            ("cw_rotation", &mut w.rotation_interval),
+            ("cw_spacing", &mut w.spacing),
+        ] {
+            let v = p.s(key);
+            match v.parse() {
+                Ok(v) => *target = v,
+                Err(_) => p
+                    .errors
+                    .push(format!("Camera wall: {v:?} is not a whole number")),
+            }
+        }
+        w.background = p.s("cw_background");
+        w.pause_off_screen = p.b("cw_pause");
+        w.custom_yaml = text(&p, "cw_yaml");
+    }
+    if p.f.contains_key("wifi_ssid") {
         c.network.wifi_ssid = p.s("wifi_ssid");
         // Spaces can be part of a Wi-Fi password, so it is not trimmed.
         if let Some(psk) = p.f.get("wifi_psk").filter(|v| !v.is_empty()) {
@@ -369,6 +399,29 @@ fn text(name: &str, label: &str, value: &str, class: &str) -> Markup {
     }
 }
 
+fn area(name: &str, label: &str, value: &str, rows: u8, hint: &str) -> Markup {
+    html! {
+        label.field style="margin-top:10px" {
+            span { (label) }
+            textarea name=(name) rows=(rows) placeholder=(hint) spellcheck="false" style="font-family:monospace;width:100%" { (value) }
+        }
+    }
+}
+
+/// One screen of the camera wall.
+fn wall_screen(n: u8, s: &WallScreen) -> Markup {
+    html! {
+        div.fields style="margin-top:10px" {
+            (text(&format!("cw_connector{n}"), "Connector (HDMI-A-1; empty = the connected one)", &s.connector, ""))
+            (text(&format!("cw_mode{n}"), "Mode (1920x1080@60; empty = automatic)", &s.mode, ""))
+        }
+        (area(&format!("cw_layout{n}"), "Layout picture (empty = even grid). A name over a square block makes a big tile; . is blank",
+            &s.layout, 4, "a a b\na a c\nd e ."))
+        (area(&format!("cw_tiles{n}"), "Tiles, one per line: [slot:] camera[, camera] [@seconds] (empty = one per camera)",
+            &s.tiles, 5, "a: driveway\ne: garage, street @20"))
+    }
+}
+
 fn check(name: &str, label: &str, on: bool) -> Markup {
     html! { label.check { input type="checkbox" name=(name) checked[on]; (label) } }
 }
@@ -432,6 +485,30 @@ pub fn render(
                 }
                 (check("mc_show_direct", "Show direct messages", c.meshcore.show_direct))
                 (check("mc_insecure", "Skip certificate checking (not recommended)", c.meshcore.insecure))
+                p.muted.small style="margin:0" { "Needs a MeshCore display boot image. A local certificate is read and trusted when you save; after renewing it, empty the fingerprint and save again. After changing Wi-Fi, build the SD card again." }
+            }
+            details open data-roles="camera_wall" hidden[c.role != DeviceRole::CameraWall] {
+                summary { "Camera wall" }
+                (area("cw_cameras", "Cameras, one per line: name address [fullscreen address]", &c.camwall.cameras, 6,
+                    "porch rtsp://user:password@192.0.2.10:554/stream1"))
+                div.fields style="margin-top:10px" {
+                    (text("cw_rotation", "Seconds per camera when a tile rotates", &c.camwall.rotation_interval.to_string(), "s"))
+                    (text("cw_spacing", "Gap between tiles (pixels)", &c.camwall.spacing.to_string(), "s"))
+                    (text("cw_background", "Background colour", &c.camwall.background, "s"))
+                }
+                (check("cw_pause", "Disconnect cameras while the TV is off or on another input (HDMI-CEC)", c.camwall.pause_off_screen))
+                (wall_screen(1, &c.camwall.screen1))
+                details open[!c.camwall.screen2.tiles.is_empty()] {
+                    summary { "Second screen (Pi 4 or 5)" }
+                    (wall_screen(2, &c.camwall.screen2))
+                }
+                details open[!c.camwall.custom_yaml.is_empty()] {
+                    summary { "Advanced: your own viewpie.yaml" }
+                    (area("cw_yaml", "Replaces everything above", &c.camwall.custom_yaml, 12, ""))
+                }
+                p.muted.small style="margin:0" { "Needs a Camera wall boot image. A Pi 3B+, 4 or 5 is recommended. H.264 is decoded in hardware on a Pi 3 and 4, H.265 on a Pi 4 and 5." }
+            }
+            div data-roles="meshcore_display camera_wall" hidden[!matches!(c.role, DeviceRole::MeshcoreDisplay | DeviceRole::CameraWall)] {
                 div.fields {
                     (text("wifi_ssid", "Wi-Fi name (empty = cable)", &c.network.wifi_ssid, ""))
                     label.field {
@@ -441,7 +518,7 @@ pub fn render(
                     }
                     (text("wifi_country", "Wi-Fi country (US)", &c.network.wifi_country, "s"))
                 }
-                p.muted.small style="margin:0" { "Needs a MeshCore display boot image. A local certificate is read and trusted when you save; after renewing it, empty the fingerprint and save again. Wi-Fi settings reach a Pi through its SD card (meshcore.conf), so build the card again after changing them." }
+                p.muted.small style="margin:0" { "A Pi learns its Wi-Fi from its SD card, so build the card after setting this." }
             }
             details open data-roles="adsb flightaware" hidden[!c.role.has_map()] {
                 summary { "ADS-B receiver (both ADS-B roles)" }

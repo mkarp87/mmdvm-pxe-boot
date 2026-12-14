@@ -415,6 +415,26 @@ Pis only. The Wi-Fi password is stored on the card in plain text.
 
 The image build and the Wi-Fi start-up have not yet been run on real hardware.
 
+## Camera wall
+
+The camera wall role shows RTSP cameras on the Pi's HDMI screen using
+[viewpie](https://github.com/snoack/viewpie). Build an image of type
+**Camera wall (viewpie)**, make it active, then choose that role for the Pi.
+
+- **Cameras:** one per line, `name address [fullscreen address]`.
+- **Layout:** leave empty for an even grid, or draw one (`a a b / a a c / d e .`)
+  and give each slot a tile line such as `e: garage, street @20`.
+- **Second screen:** add tiles for it and name both connectors.
+- **Advanced:** a complete `viewpie.yaml` can replace all of the above.
+
+The image build downloads viewpie's release and the Debian and Raspberry Pi
+video libraries it needs (about 125 MB unpacked), for hardware decoding.
+A Pi 3B+, 4 or 5 is recommended. Camera addresses count as passwords: a
+device's SD card only holds them when the device page says passwords may, so
+without that a card booted while the boot server is down shows no cameras.
+
+Not yet tried on a Pi.
+
 ## Device groups
 
 Groups page: add groups (none exist by default), e.g. pilot, MMDVM, NanoPi,

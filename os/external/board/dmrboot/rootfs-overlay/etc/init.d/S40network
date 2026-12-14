@@ -3,8 +3,9 @@
 # (ip=<addr>::<gw>:<mask>:<host>:eth0:off:<dns>) is applied directly;
 # otherwise DHCP. The agent applies config changes later without a reboot.
 param() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | head -n 1; }
-# A KEY=value line of the card's meshcore.conf (MeshCore display cards).
-card() { sed -n "s/^$1=//p" /boot/meshcore.conf 2>/dev/null | head -n 1 | tr -d '\r'; }
+# A KEY=value line of the card's meshcore.conf (MeshCore display cards) or
+# wifi.conf (camera wall cards).
+card() { cat /boot/meshcore.conf /boot/wifi.conf 2>/dev/null | sed -n "s/^$1=//p" | head -n 1 | tr -d '\r'; }
 
 # Joins the card's Wi-Fi network and asks for an address.
 wifi() {

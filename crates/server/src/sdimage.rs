@@ -196,12 +196,14 @@ pub fn build(state: &AppState, device: Option<&Device>, version: Option<&str>) -
         generated.push(("device.json".into(), data));
     }
 
-    let display_image = Images::new(&state.data_dir)
+    let kind = Images::new(&state.data_dir)
         .list()
         .iter()
-        .any(|i| i.version == version && i.manifest.kind() == "meshcore_display");
-    let display_role = cfg.is_some_and(|c| c.role == DeviceRole::MeshcoreDisplay);
-    if display_image || display_role {
+        .find(|i| i.version == version)
+        .map(|i| i.manifest.kind())
+        .unwrap_or_default();
+    let role = cfg.map(|c| c.role);
+    if kind == "meshcore_display" || role == Some(DeviceRole::MeshcoreDisplay) {
         // Edited on a PC when needed; also how a Pi Zero 2 W learns its Wi-Fi.
         // Wi-Fi has to be on the card; the RemoteTerm password only goes on it
         // when the device page says passwords may.
@@ -210,8 +212,12 @@ pub fn build(state: &AppState, device: Option<&Device>, version: Option<&str>) -
             dmrboot_core::meshcore::CARD_FILE.into(),
             dmrboot_core::meshcore::card_file(cfg, include).into_bytes(),
         ));
+    } else if kind == "camera_wall" || role == Some(DeviceRole::CameraWall) {
+        generated.push((
+            dmrboot_core::camwall::CARD_FILE.into(),
+            dmrboot_core::camwall::card_file(cfg).into_bytes(),
+        ));
     }
-
     let card = CardInfo {
         serial: approved.map(|d| d.serial.clone()).unwrap_or_default(),
         image_version: version.clone(),

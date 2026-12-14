@@ -25,7 +25,7 @@
 #                              mkarp87/analog-system-endpoint (clones it)
 #   DMRBOOT_ENDPOINT_COMMIT    its commit when cloning (default: main)
 #   DMRBOOT_IMAGE_KIND         mmdvm (default), adsb, flightaware, analog_endpoint
-#                              or meshcore_display
+#                              meshcore_display or camera_wall
 #   JOBS                       parallel make jobs (default: number of CPUs)
 set -eu
 
@@ -132,6 +132,14 @@ case "$KIND" in
     addcfg BR2_PACKAGE_MESHCORE_DISPLAY BR2_PACKAGE_WPA_SUPPLICANT \
            BR2_PACKAGE_WPA_SUPPLICANT_NL80211 BR2_PACKAGE_WIRELESS_REGDB \
            BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI_WIFI
+    LINUX_EXTRA=/src/os/external/board/dmrboot/linux-wifi.fragment ;;
+  camera_wall)
+    # viewpie's release and the video libraries it needs (see fetch.sh).
+    sh /src/os/external/package/viewpie/fetch.sh "$CACHE/viewpie/out" "$CACHE/viewpie"
+    addcfg BR2_PACKAGE_VIEWPIE BR2_PACKAGE_WPA_SUPPLICANT \
+           BR2_PACKAGE_WPA_SUPPLICANT_NL80211 BR2_PACKAGE_WIRELESS_REGDB \
+           BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI_WIFI
+    echo "BR2_PACKAGE_VIEWPIE_DIR=\"$CACHE/viewpie/out\"" >> "$CONFIG"
     LINUX_EXTRA=/src/os/external/board/dmrboot/linux-wifi.fragment ;;
   *) echo "unknown image type: $KIND" >&2; exit 2 ;;
 esac
@@ -269,6 +277,8 @@ for pkg in uboot linux busybox; do
 done
 # The agent and the version stamp change every build.
 $BR dmrboot-agent-dirclean >/dev/null
+# The video libraries are fetched fresh each time, so install them again.
+if [ "$KIND" = camera_wall ]; then $BR viewpie-dirclean >/dev/null; fi
 rm -f "$OUT_BR"/images/dmrboot-*.tar.gz
 
 step "3/4 Buildroot (kernel, $KIND programs, root filesystem)"

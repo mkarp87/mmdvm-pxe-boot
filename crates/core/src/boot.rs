@@ -131,6 +131,11 @@ pub fn config_txt_mode(config: Option<&DeviceConfig>, p: &BootParams, mode: Uboo
         s.push_str("dtparam=uart0=on\n");
         s.push_str("[all]\n");
     }
+    if config.is_some_and(|c| c.role == DeviceRole::CameraWall) {
+        // The display and video decoder driver, with the memory the decoded
+        // frames come out of. Last, so later dtparam lines cannot bind to it.
+        s.push_str("dtoverlay=vc4-kms-v3d,cma-256\n");
+    }
     s
 }
 
