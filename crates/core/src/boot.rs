@@ -5,6 +5,7 @@
 //! One arm64 kernel (`kernel8.img`, built from the Raspberry Pi bcm2711
 //! defconfig) is used for Pi 3B+, Pi 4 and Pi 5; the Pi 5 firmware accepts it.
 
+use crate::model::DeviceRole;
 use crate::model::{DeviceConfig, ModemConnection, UartOverlay};
 use crate::wire::BootSource;
 
@@ -74,13 +75,18 @@ pub fn config_txt_mode(config: Option<&DeviceConfig>, p: &BootParams, mode: Uboo
     if mode != UbootMode::None {
         // Pi 3B+ (and on the network also Pi 4) start U-Boot, which loads
         // kernel and image itself; the others keep the firmware loading them.
-        for filter in ["pi5", "pi02", "pi3", "pi4"] {
+        // pi02 comes last and names the kernel again, in case the firmware also
+        // counts a Zero 2 W as a Pi 3: it must never start U-Boot.
+        for filter in ["pi5", "pi3", "pi4", "pi02"] {
             s.push_str(&format!("[{filter}]\n"));
             if filter == "pi3" || (filter == "pi4" && mode == UbootMode::Net) {
                 s.push_str(&format!("kernel={UBOOT}\n"));
                 // U-Boot may take minutes to download over the WAN.
                 s.push_str("dtparam=watchdog=off\n");
             } else {
+                if filter == "pi02" {
+                    s.push_str(&format!("kernel={KERNEL}\n"));
+                }
                 s.push_str(&format!("initramfs {initramfs} followkernel\n"));
                 s.push_str("dtparam=watchdog=on\n");
             }
@@ -91,6 +97,10 @@ pub fn config_txt_mode(config: Option<&DeviceConfig>, p: &BootParams, mode: Uboo
         s.push_str("dtparam=watchdog=on\n");
     }
     s.push_str("disable_splash=1\n");
+    if config.is_some_and(|c| c.role == DeviceRole::MeshcoreDisplay) {
+        // Keep HDMI on when the TV is switched on after the Pi.
+        s.push_str("hdmi_force_hotplug=1\n");
+    }
     s.push_str("dtparam=audio=off\n");
 
     let (connection, overlay) = match config {

@@ -12,6 +12,7 @@ use anyhow::{bail, Context, Result};
 use dmrboot_core::boot::BootParams;
 use dmrboot_core::sdcard::{self, LAYOUT_SLOTS};
 use dmrboot_core::wire::{BootSource, CardInfo, DeviceFile, EnrollFile};
+use dmrboot_core::DeviceRole;
 use fatfs::{FatType, FileSystem, FormatVolumeOptions, FsOptions};
 use sha2::{Digest, Sha256};
 
@@ -193,6 +194,22 @@ pub fn build(state: &AppState, device: Option<&Device>, version: Option<&str>) -
         ));
         generated.push(("device-backup.json".into(), data.clone()));
         generated.push(("device.json".into(), data));
+    }
+
+    let display_image = Images::new(&state.data_dir)
+        .list()
+        .iter()
+        .any(|i| i.version == version && i.manifest.kind() == "meshcore_display");
+    let display_role = cfg.is_some_and(|c| c.role == DeviceRole::MeshcoreDisplay);
+    if display_image || display_role {
+        // Edited on a PC when needed; also how a Pi Zero 2 W learns its Wi-Fi.
+        // Wi-Fi has to be on the card; the RemoteTerm password only goes on it
+        // when the device page says passwords may.
+        let include = device.is_some_and(|d| d.sd_include_password);
+        generated.push((
+            dmrboot_core::meshcore::CARD_FILE.into(),
+            dmrboot_core::meshcore::card_file(cfg, include).into_bytes(),
+        ));
     }
 
     let card = CardInfo {

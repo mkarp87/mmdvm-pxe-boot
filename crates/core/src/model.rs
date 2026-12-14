@@ -10,6 +10,7 @@ pub enum PiModel {
     #[default]
     Pi4,
     Pi5,
+    Zero2W,
     Unknown,
 }
 
@@ -17,7 +18,9 @@ impl PiModel {
     /// Map the string from `/proc/device-tree/model` (or what the agent reports).
     pub fn from_model_string(s: &str) -> Self {
         let s = s.to_ascii_lowercase();
-        if s.contains("pi 5") || s == "pi5" {
+        if s.contains("zero 2") || s == "zero2w" {
+            PiModel::Zero2W
+        } else if s.contains("pi 5") || s == "pi5" {
             PiModel::Pi5
         } else if s.contains("pi 4") || s.contains("pi 400") || s == "pi4" {
             PiModel::Pi4
@@ -33,6 +36,7 @@ impl PiModel {
             PiModel::Pi3BPlus => "Pi 3B+",
             PiModel::Pi4 => "Pi 4",
             PiModel::Pi5 => "Pi 5",
+            PiModel::Zero2W => "Pi Zero 2 W",
             PiModel::Unknown => "Unknown",
         }
     }
@@ -42,6 +46,7 @@ impl PiModel {
             PiModel::Pi3BPlus => "pi3bplus",
             PiModel::Pi4 => "pi4",
             PiModel::Pi5 => "pi5",
+            PiModel::Zero2W => "zero2w",
             PiModel::Unknown => "unknown",
         }
     }
@@ -51,6 +56,7 @@ impl PiModel {
             "pi3bplus" => PiModel::Pi3BPlus,
             "pi4" => PiModel::Pi4,
             "pi5" => PiModel::Pi5,
+            "zero2w" => PiModel::Zero2W,
             other => PiModel::from_model_string(other),
         }
     }
@@ -73,6 +79,7 @@ pub struct DeviceConfig {
     pub analog_endpoint: AnalogEndpointConfig,
     pub adsb: AdsbConfig,
     pub flightaware: FlightAwareConfig,
+    pub meshcore: MeshcoreConfig,
     /// Pi 3B+ card boot order ("net,main,spare"); empty uses the site default.
     pub boot_order: String,
 }
@@ -90,6 +97,8 @@ pub enum DeviceRole {
     Adsb,
     /// FlightAware's PiAware with dump1090-fa (needs an image built with it).
     FlightAware,
+    /// A screen showing MeshCore messages from a RemoteTerm server.
+    MeshcoreDisplay,
 }
 
 impl DeviceRole {
@@ -99,6 +108,7 @@ impl DeviceRole {
             DeviceRole::AnalogEndpoint => "Analog repeater endpoint",
             DeviceRole::Adsb => "ADS-B receiver (readsb, open aggregators)",
             DeviceRole::FlightAware => "FlightAware PiAware",
+            DeviceRole::MeshcoreDisplay => "MeshCore message display",
         }
     }
     pub fn as_str(self) -> &'static str {
@@ -107,6 +117,7 @@ impl DeviceRole {
             DeviceRole::AnalogEndpoint => "analog_endpoint",
             DeviceRole::Adsb => "adsb",
             DeviceRole::FlightAware => "flightaware",
+            DeviceRole::MeshcoreDisplay => "meshcore_display",
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
@@ -115,7 +126,40 @@ impl DeviceRole {
             "analog_endpoint" => Some(DeviceRole::AnalogEndpoint),
             "adsb" => Some(DeviceRole::Adsb),
             "flightaware" => Some(DeviceRole::FlightAware),
+            "meshcore_display" => Some(DeviceRole::MeshcoreDisplay),
             _ => None,
+        }
+    }
+}
+
+/// How the MeshCore display reaches RemoteTerm.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct MeshcoreConfig {
+    /// For example `https://192.0.2.10:8000`.
+    pub url: String,
+    /// RemoteTerm's optional login.
+    pub username: String,
+    pub password: String,
+    /// SHA-256 fingerprint of RemoteTerm's certificate (for a local one).
+    pub fingerprint: String,
+    /// Accept any certificate. The connection is then not authenticated.
+    pub insecure: bool,
+    pub show_direct: bool,
+    /// IANA time zone for the clock; empty = RemoteTerm's own.
+    pub timezone: String,
+}
+
+impl Default for MeshcoreConfig {
+    fn default() -> Self {
+        MeshcoreConfig {
+            url: String::new(),
+            username: String::new(),
+            password: String::new(),
+            fingerprint: String::new(),
+            insecure: false,
+            show_direct: true,
+            timezone: String::new(),
         }
     }
 }
@@ -169,11 +213,12 @@ impl Default for FlightAwareConfig {
 }
 
 impl DeviceRole {
-    pub const ALL: [DeviceRole; 4] = [
+    pub const ALL: [DeviceRole; 5] = [
         DeviceRole::Mmdvm,
         DeviceRole::AnalogEndpoint,
         DeviceRole::Adsb,
         DeviceRole::FlightAware,
+        DeviceRole::MeshcoreDisplay,
     ];
 
     /// Roles that serve an aircraft map on [`crate::roles::MAP_PORT`].
@@ -233,6 +278,8 @@ impl DeviceConfig {
     pub fn without_secrets(&self) -> Self {
         let mut c = self.clone();
         c.dmr.master_password.clear();
+        c.meshcore.password.clear();
+        c.network.wifi_psk.clear();
         c.dstar.ircddb_password.clear();
         c.analog_endpoint.toml = crate::roles::redact_secrets(&c.analog_endpoint.toml);
         c
@@ -268,6 +315,11 @@ pub struct NetworkConfig {
     pub gateway: String,
     pub dns: String,
     pub ntp: String,
+    /// Wi-Fi, for Pis without a cable. Written onto SD cards.
+    pub wifi_ssid: String,
+    pub wifi_psk: String,
+    /// Two-letter regulatory country code.
+    pub wifi_country: String,
 }
 
 impl NetworkConfig {

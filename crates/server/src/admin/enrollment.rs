@@ -12,6 +12,7 @@ use super::layout::{age, shell};
 use super::{back, nav, Msg, PageResult};
 use crate::images::Images;
 use crate::{sdimage, AppState};
+use dmrboot_core::DeviceRole;
 
 async fn page_handler(state: &AppState, user: &str, flash: Option<&str>) -> PageResult {
     let db = &state.db;
@@ -114,7 +115,11 @@ async fn page_handler(state: &AppState, user: &str, flash: Option<&str>) -> Page
                 span.badge.plain.mono { "server " (if url.is_empty() { "not set" } else { url.as_str() }) }
                 @if key_required { span.badge.warn.plain { "shared key included" } }
             }
-            div.actions { a.btn.primary href="/sd/universal" { "Build and download universal SD image" } }
+            div.actions {
+                a.btn.primary href="/sd/universal" { "Build and download universal SD image" }
+                a.btn href="/sd/universal?role=meshcore_display" { "MeshCore display card" }
+            }
+            p.muted.small style="margin:0" { "For a display on Wi-Fi (such as a Pi Zero 2 W), use the MeshCore display card and fill in meshcore.conf on it before first boot." }
             p.muted.small style="margin:0" { "Write the .img.gz with Raspberry Pi Imager or balenaEtcher. Per-device cards are on each device's page." }
         }
         section.card.pad {
@@ -305,17 +310,45 @@ pub async fn unblock(
     Ok(back("/enrollment", "Unblocked. The Pi can enroll again."))
 }
 
-pub async fn universal_sd(State(state): State<AppState>, Admin(user): Admin) -> PageResult {
+pub async fn universal_sd(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+    Query(query): Query<HashMap<String, String>>,
+) -> PageResult {
     let st = state.clone();
-    let built = match tokio::task::spawn_blocking(move || sdimage::build(&st, None, None)).await? {
-        Ok(b) => b,
-        Err(e) => {
-            return Ok(back(
-                "/enrollment",
-                &format!("Could not build the SD image: {e:#}"),
-            ))
+    // A Pi on Wi-Fi only must start from a card that already has the display
+    // image: the default image has no Wi-Fi.
+    let version = match query.get("role").and_then(|r| DeviceRole::parse(r)) {
+        Some(role) => {
+            let images = Images::new(&state.data_dir);
+            let found = images.active_for(&state.db, role).filter(|v| {
+                images
+                    .list()
+                    .iter()
+                    .any(|i| &i.version == v && i.manifest.runs(role.as_str()))
+            });
+            if found.is_none() {
+                return Ok(back(
+                    "/enrollment",
+                    &format!("No {} boot image is installed yet.", role.label()),
+                ));
+            }
+            found
         }
+        None => None,
     };
+    let built =
+        match tokio::task::spawn_blocking(move || sdimage::build(&st, None, version.as_deref()))
+            .await?
+        {
+            Ok(b) => b,
+            Err(e) => {
+                return Ok(back(
+                    "/enrollment",
+                    &format!("Could not build the SD image: {e:#}"),
+                ))
+            }
+        };
     state.db.audit(
         &user.username,
         "built universal SD image",

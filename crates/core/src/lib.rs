@@ -6,6 +6,7 @@ pub mod build;
 pub mod eeprom;
 pub mod fingerprint;
 pub mod ini;
+pub mod meshcore;
 pub mod model;
 pub mod pistar;
 pub mod profiles;

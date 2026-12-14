@@ -1,4 +1,4 @@
-# RAM-only image for Pi 3B+, Pi 4 and Pi 5 (one arm64 kernel8.img).
+# RAM-only image for Pi Zero 2 W (SD card), 3B+, 4 and 5 (one arm64 kernel8.img).
 # Written against Buildroot 2026.02.3 (LTS). Not yet built end to end.
 BR2_aarch64=y
 BR2_cortex_a53=y
@@ -23,7 +23,7 @@ BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="$(call github,raspberrypi,linux,b21070
 BR2_LINUX_KERNEL_DEFCONFIG="bcm2711"
 BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_DMRBOOT_PATH)/board/dmrboot/linux.fragment"
 BR2_LINUX_KERNEL_DTS_SUPPORT=y
-BR2_LINUX_KERNEL_INTREE_DTS_NAME="broadcom/bcm2710-rpi-3-b-plus broadcom/bcm2711-rpi-4-b broadcom/bcm2712-rpi-5-b broadcom/bcm2712d0-rpi-5-b"
+BR2_LINUX_KERNEL_INTREE_DTS_NAME="broadcom/bcm2710-rpi-zero-2-w broadcom/bcm2710-rpi-3-b-plus broadcom/bcm2711-rpi-4-b broadcom/bcm2712-rpi-5-b broadcom/bcm2712d0-rpi-5-b"
 BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
 
 BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_DMRBOOT_PATH)/board/dmrboot/busybox.fragment"

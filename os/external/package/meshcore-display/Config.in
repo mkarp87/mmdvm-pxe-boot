@@ -1,0 +1,15 @@
+config BR2_PACKAGE_MESHCORE_DISPLAY
+	bool "meshcore-display"
+	depends on BR2_aarch64
+	help
+	  Shows RemoteTerm's MeshCore messages on the HDMI screen
+	  (crates/meshcore-display), installed as a prebuilt static aarch64
+	  binary. os/builder-entrypoint.sh builds it first.
+
+if BR2_PACKAGE_MESHCORE_DISPLAY
+
+config BR2_PACKAGE_MESHCORE_DISPLAY_BINARY
+	string "path to the prebuilt display binary"
+	default "$(BR2_EXTERNAL_DMRBOOT_PATH)/../../target/aarch64-unknown-linux-musl/release/meshcore-display"
+
+endif

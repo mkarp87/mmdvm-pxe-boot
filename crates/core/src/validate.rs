@@ -264,6 +264,48 @@ fn check_role(c: &DeviceConfig, v: &mut Vec<Check>) {
                 "Changes made in the endpoint's own web page are lost at reboot; keep the configuration here",
             );
         }
+        DeviceRole::MeshcoreDisplay => {
+            let m = &c.meshcore;
+            let url = m.url.trim();
+            if url.is_empty() {
+                warn(
+                    v,
+                    "No RemoteTerm address: the Pi needs one in meshcore.conf on its card",
+                );
+            } else if !(url.starts_with("http://") || url.starts_with("https://")) {
+                err(
+                    v,
+                    "The RemoteTerm address must start with http:// or https://",
+                );
+            } else {
+                ok(v, "RemoteTerm address is set");
+            }
+            if !m.fingerprint.trim().is_empty()
+                && crate::meshcore::parse_fingerprint(&m.fingerprint).is_none()
+            {
+                err(
+                    v,
+                    "The certificate fingerprint must be 64 hex digits (SHA-256)",
+                );
+            }
+            if m.insecure {
+                warn(
+                    v,
+                    "Certificate checking is off: anyone on the network can impersonate RemoteTerm",
+                );
+            } else if url.starts_with("https://") && m.fingerprint.trim().is_empty() {
+                warn(v, "A local certificate needs its fingerprint here, or the Pi will refuse to connect");
+            }
+            let n = &c.network;
+            if !n.wifi_ssid.trim().is_empty() {
+                if !(8..=63).contains(&n.wifi_psk.len()) {
+                    err(v, "The Wi-Fi password must be 8 to 63 characters");
+                }
+                if n.wifi_country.trim().len() != 2 {
+                    err(v, "Enter the two-letter Wi-Fi country code, for example US");
+                }
+            }
+        }
         DeviceRole::Adsb | DeviceRole::FlightAware => {
             let a = &c.adsb;
             if !(-90.0..=90.0).contains(&a.latitude) || !(-180.0..=180.0).contains(&a.longitude) {

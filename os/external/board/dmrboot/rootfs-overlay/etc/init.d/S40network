@@ -1,11 +1,39 @@
 #!/bin/sh
-# Brings up eth0. A static address from the kernel command line
+# Brings up eth0, or Wi-Fi when the SD card names a network. A static address from the kernel command line
 # (ip=<addr>::<gw>:<mask>:<host>:eth0:off:<dns>) is applied directly;
 # otherwise DHCP. The agent applies config changes later without a reboot.
 param() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | head -n 1; }
+# A KEY=value line of the card's meshcore.conf (MeshCore display cards).
+card() { sed -n "s/^$1=//p" /boot/meshcore.conf 2>/dev/null | head -n 1 | tr -d '\r'; }
+
+# Joins the card's Wi-Fi network and asks for an address.
+wifi() {
+  n=0
+  while [ ! -d /sys/class/net/wlan0 ]; do
+    n=$((n+1))
+    [ "$n" -ge 30 ] && { echo "dmrboot: no Wi-Fi interface after 30 seconds" >&2; return 1; }
+    sleep 1
+  done
+  country="$(card WIFI_COUNTRY)"
+  (
+    umask 077
+    printf 'country=%s\nnetwork={\n  ssid="%s"\n  psk="%s"\n  scan_ssid=1\n}\n' \
+      "${country:-US}" "$1" "$(card WIFI_PSK)" > /run/wpa_supplicant.conf
+  )
+  wpa_supplicant -B -i wlan0 -D nl80211 -c /run/wpa_supplicant.conf || return 1
+  hn="$(param dmrboot.hostname)"
+  [ -n "$hn" ] && { hostname "$hn"; echo "$hn" > /etc/hostname; }
+  udhcpc -b -S -i wlan0 -p /run/udhcpc.wlan0.pid -s /usr/share/udhcpc/default.script
+}
+
 case "$1" in
   start)
     ip link set lo up
+    ssid="$(card WIFI_SSID)"
+    if [ -n "$ssid" ] && command -v wpa_supplicant >/dev/null; then
+      wifi "$ssid"
+      exit $?
+    fi
     # Wait for a physical Ethernet interface, preferring the usual eth0. On the
     # Pi 3B+ the Ethernet chip is on USB and its interface can appear, vanish
     # and appear again while the hub is reset, so bringing it up is retried
@@ -48,6 +76,6 @@ case "$1" in
       udhcpc -b -S -i "$iface" -p "/run/udhcpc.$iface.pid" -s /usr/share/udhcpc/default.script
     fi
     ;;
-  stop) killall -q udhcpc ;;
+  stop) killall -q udhcpc wpa_supplicant ;;
 esac
 exit 0

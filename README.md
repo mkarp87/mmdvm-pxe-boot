@@ -369,6 +369,10 @@ type's programs (plus the agent):
   that repo) under **Site settings, Analog endpoint source**; builders then
   clone it. A zip, when present, is used first.
 
+- **MeshCore message display**: shows a
+  [RemoteTerm](https://github.com/mkarp87/Remote-Terminal-for-MeshCore) server's
+  messages full screen on HDMI. See below.
+
 Each device's **Role** (device page) picks what it runs. Every type has its
 own active image ("Make active" on Boot images sets it for that image's
 type); an unpinned device boots the active image for its role. The device
@@ -378,6 +382,40 @@ ADS-B and FlightAware serve their map on port 8080 of the Pi (link on the
 device page); map data and up to an hour of trails live in RAM. Switching
 the image type between builds rebuilds only the root filesystem from cached
 packages.
+
+### MeshCore message display
+
+A read-only screen with the latest messages, who sent them, channel activity
+over 15 minutes and recently heard names. No keyboard or mouse is needed. It
+asks RemoteTerm's `/api/display/feed` every few seconds and never talks to the
+radio, so RemoteTerm needs that endpoint (the `display-feed` branch).
+
+1. On **Boot images**, build an image of type *MeshCore message display*.
+2. Approve the Pi with that role and fill in the RemoteTerm address, its login
+   if it has one, and the certificate fingerprint.
+
+A certificate made on the RemoteTerm machine is not publicly trusted, so give
+its SHA-256 fingerprint; the Pi then accepts exactly that certificate. Change
+it when the certificate is renewed.
+
+```
+openssl s_client -connect HOST:8000 </dev/null | openssl x509 -noout -fingerprint -sha256
+```
+
+| Pi | Boots from | Network |
+|----|------------|---------|
+| Zero 2 W | SD card (it cannot network boot) | Wi-Fi |
+| 3B+, 4 | network or SD card | cable; Wi-Fi with an SD card |
+
+For Wi-Fi, download the **MeshCore display card** on the Enrollment page, write
+it, and edit `meshcore.conf` on the card's first partition: `WIFI_SSID`,
+`WIFI_PSK`, `WIFI_COUNTRY` (and, if you like, the `REMOTETERM_*` lines).
+Settings saved on the device page win over the `REMOTETERM_*` lines. Wi-Fi is
+read only from the card, so build the card again after changing it in the admin
+UI. Wi-Fi networks need WPA2 with a password; static addresses apply to cabled
+Pis only. The Wi-Fi password is stored on the card in plain text.
+
+The image build and the Wi-Fi start-up have not yet been run on real hardware.
 
 ## Device groups
 

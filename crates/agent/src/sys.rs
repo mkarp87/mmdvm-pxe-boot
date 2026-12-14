@@ -75,7 +75,11 @@ pub fn identity(cmdline: &Cmdline) -> Identity {
         .unwrap_or_else(|| "00000000".into());
     let mac = std::env::var("DMRBOOT_MAC")
         .ok()
-        .or_else(|| wired_interface().and_then(|i| read(&format!("/sys/class/net/{i}/address"))))
+        .or_else(|| {
+            wired_interface()
+                .or_else(wifi_interface)
+                .and_then(|i| read(&format!("/sys/class/net/{i}/address")))
+        })
         .unwrap_or_default()
         .to_ascii_lowercase();
     let model = std::env::var("DMRBOOT_MODEL")
@@ -162,9 +166,21 @@ pub fn wired_interface() -> Option<String> {
     names.into_iter().next()
 }
 
-/// First IPv4 address on the selected wired interface.
+/// The first hardware Wi-Fi interface, for Pis without Ethernet.
+pub fn wifi_interface() -> Option<String> {
+    let mut names: Vec<String> = std::fs::read_dir("/sys/class/net")
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|e| e.path().join("wireless").exists())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    names.into_iter().next()
+}
+
+/// First IPv4 address on the wired interface, or else on Wi-Fi.
 pub fn eth0_address() -> Option<String> {
-    let iface = wired_interface()?;
+    let iface = wired_interface().or_else(wifi_interface)?;
     let out = Command::new("ip")
         .args(["-4", "-o", "addr", "show", &iface])
         .output()

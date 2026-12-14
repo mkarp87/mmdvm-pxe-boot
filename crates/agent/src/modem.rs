@@ -27,7 +27,7 @@ fn gpio_node(name: &str, model: PiModel) -> bool {
         return false;
     };
     match model {
-        PiModel::Pi3BPlus | PiModel::Pi4 => {
+        PiModel::Pi3BPlus | PiModel::Pi4 | PiModel::Zero2W => {
             alias("serial0").as_ref() == Some(&node) && alias("uart0").as_ref() == Some(&node)
         }
         // Pi 5 serial0 may be the dedicated debug UART. RP1 UART0 is at 0x30000.

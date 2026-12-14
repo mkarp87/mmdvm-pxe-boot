@@ -24,7 +24,8 @@
 #   DMRBOOT_ENDPOINT_TOKEN     alternative: GitHub token that can read
 #                              mkarp87/analog-system-endpoint (clones it)
 #   DMRBOOT_ENDPOINT_COMMIT    its commit when cloning (default: main)
-#   DMRBOOT_IMAGE_KIND         mmdvm (default), adsb, flightaware or analog_endpoint
+#   DMRBOOT_IMAGE_KIND         mmdvm (default), adsb, flightaware, analog_endpoint
+#                              or meshcore_display
 #   JOBS                       parallel make jobs (default: number of CPUs)
 set -eu
 
@@ -96,6 +97,8 @@ KIND="${DMRBOOT_IMAGE_KIND:-mmdvm}"
 export DMRBOOT_IMAGE_KIND="$KIND"
 echo "image type  $KIND"
 addcfg() { for o in "$@"; do echo "$o=y" >> "$CONFIG"; done; }
+# Extra kernel options on top of linux.fragment, only for some image types.
+LINUX_EXTRA=""
 case "$KIND" in
   mmdvm)
     addcfg BR2_PACKAGE_MOSQUITTO BR2_PACKAGE_MOSQUITTO_BROKER BR2_PACKAGE_JSON_FOR_MODERN_CPP \
@@ -122,11 +125,23 @@ case "$KIND" in
       echo "endpoint zip not found: $ENDPOINT_ZIP" >&2
       exit 2
     fi ;;
+  meshcore_display)
+    cargo zigbuild --release --locked -p meshcore-display --target aarch64-unknown-linux-musl
+    cp "$CARGO_TARGET_DIR/aarch64-unknown-linux-musl/release/meshcore-display" \
+       /src/target/aarch64-unknown-linux-musl/release/meshcore-display
+    addcfg BR2_PACKAGE_MESHCORE_DISPLAY BR2_PACKAGE_WPA_SUPPLICANT \
+           BR2_PACKAGE_WPA_SUPPLICANT_NL80211 BR2_PACKAGE_WIRELESS_REGDB \
+           BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI_WIFI
+    LINUX_EXTRA=/src/os/external/board/dmrboot/linux-wifi.fragment ;;
   *) echo "unknown image type: $KIND" >&2; exit 2 ;;
 esac
 # Enable them before setting versions: a disabled package has no version line.
 $BR olddefconfig >/dev/null
 setcfg() { sed -i "s|^$1=.*|$1=\"$2\"|" "$CONFIG"; }
+if [ -n "$LINUX_EXTRA" ]; then
+  setcfg BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES \
+    "/src/os/external/board/dmrboot/linux.fragment $LINUX_EXTRA"
+fi
 if [ -n "${DMRBOOT_KERNEL_COMMIT:-}" ]; then
   setcfg BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION \
     "\$(call github,raspberrypi,linux,$DMRBOOT_KERNEL_COMMIT)/linux-$DMRBOOT_KERNEL_COMMIT.tar.gz"
@@ -242,7 +257,10 @@ for pkg in uboot linux busybox; do
     linux) frag=linux.fragment ;;
     busybox) frag=busybox.fragment ;;
   esac
-  fingerprint="$(sha256sum "/src/os/external/board/dmrboot/$frag" /src/os/external/configs/dmrboot_rpi_defconfig | sha256sum | cut -d' ' -f1)"
+  extra=""
+  [ "$pkg" = linux ] && extra="$LINUX_EXTRA"
+  # shellcheck disable=SC2086  # an empty $extra must disappear
+  fingerprint="$(sha256sum "/src/os/external/board/dmrboot/$frag" /src/os/external/configs/dmrboot_rpi_defconfig $extra | sha256sum | cut -d' ' -f1)"
   if changed "$pkg-fragment" "$fingerprint"; then
     echo "$pkg configuration changed: rebuilding it"
     $BR "$pkg-dirclean" >/dev/null

@@ -278,7 +278,7 @@ fn needed(d: &crate::db::Device, attempt: &[BootRow]) -> Vec<&'static str> {
     use dmrboot_core::PiModel;
     let mut files = Vec::new();
     match PiModel::parse(&d.model) {
-        PiModel::Pi3BPlus => files.push("start.elf"),
+        PiModel::Pi3BPlus | PiModel::Zero2W => files.push("start.elf"),
         PiModel::Pi4 => files.push("start4.elf"),
         // The Pi 5 has its firmware in the EEPROM.
         PiModel::Pi5 => {}

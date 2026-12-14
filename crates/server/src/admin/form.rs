@@ -116,6 +116,32 @@ pub fn parse(f: &FormMap, existing: &DeviceConfig, template: bool) -> (DeviceCon
     c.network.gateway = p.s("net_gateway");
     c.network.dns = p.s("net_dns");
     c.network.ntp = p.s("net_ntp");
+    // A post from an older form leaves the display settings as they were.
+    if p.f.contains_key("mc_url") {
+        c.meshcore.url = p.s("mc_url").trim_end_matches('/').to_string();
+        c.meshcore.username = p.s("mc_username");
+        let pw = p.s("mc_password");
+        if !pw.is_empty() {
+            c.meshcore.password = pw;
+        }
+        // No user name means no login, so drop the stored password with it.
+        if c.meshcore.username.is_empty() {
+            c.meshcore.password.clear();
+        }
+        c.meshcore.fingerprint = p.s("mc_fingerprint");
+        c.meshcore.insecure = p.b("mc_insecure");
+        c.meshcore.show_direct = p.b("mc_show_direct");
+        c.meshcore.timezone = p.s("mc_timezone");
+        c.network.wifi_ssid = p.s("wifi_ssid");
+        // Spaces can be part of a Wi-Fi password, so it is not trimmed.
+        if let Some(psk) = p.f.get("wifi_psk").filter(|v| !v.is_empty()) {
+            c.network.wifi_psk = psk.clone();
+        }
+        c.network.wifi_country = p.s("wifi_country").to_ascii_uppercase();
+        if c.network.wifi_ssid.is_empty() {
+            c.network.wifi_psk.clear();
+        }
+    }
 
     // Card boot order (Pi 3B+): empty follows the site's order.
     if !template && p.f.contains_key("boot_order") {
@@ -396,6 +422,32 @@ pub fn render(
                     span { "endpoint.toml (ports, links, patches; see the analog-system-endpoint example)" }
                     textarea name="endpoint_toml" rows="18" style="font-family:monospace;width:100%" { (c.analog_endpoint.toml) }
                 }
+            }
+            details open[c.role == DeviceRole::MeshcoreDisplay] {
+                summary { "MeshCore message display" }
+                div.fields style="margin-top:10px" {
+                    (text("mc_url", "RemoteTerm address (https://192.0.2.10:8000)", &c.meshcore.url, ""))
+                    (text("mc_fingerprint", "Certificate SHA-256 fingerprint", &c.meshcore.fingerprint, ""))
+                    (text("mc_username", "RemoteTerm user (if it has a login)", &c.meshcore.username, ""))
+                    label.field {
+                        span { "RemoteTerm password" }
+                        input type="password" name="mc_password" autocomplete="new-password"
+                            placeholder=(if c.meshcore.password.is_empty() { "not set" } else { "set; leave empty to keep" });
+                    }
+                    (text("mc_timezone", "Time zone (America/Chicago; empty = server's)", &c.meshcore.timezone, ""))
+                }
+                (check("mc_show_direct", "Show direct messages", c.meshcore.show_direct))
+                (check("mc_insecure", "Skip certificate checking (not recommended)", c.meshcore.insecure))
+                div.fields {
+                    (text("wifi_ssid", "Wi-Fi name (empty = cable)", &c.network.wifi_ssid, ""))
+                    label.field {
+                        span { "Wi-Fi password" }
+                        input type="password" name="wifi_psk" autocomplete="new-password"
+                            placeholder=(if c.network.wifi_psk.is_empty() { "not set" } else { "set; leave empty to keep" });
+                    }
+                    (text("wifi_country", "Wi-Fi country (US)", &c.network.wifi_country, "s"))
+                }
+                p.muted.small style="margin:0" { "Needs a MeshCore display boot image. Get the fingerprint on any computer: openssl s_client -connect HOST:8000 </dev/null | openssl x509 -noout -fingerprint -sha256. Wi-Fi settings reach a Pi through its SD card (meshcore.conf), so build the card again after changing them." }
             }
             details open[c.role.has_map()] {
                 summary { "ADS-B receiver (both ADS-B roles)" }

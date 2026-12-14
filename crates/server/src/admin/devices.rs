@@ -301,6 +301,12 @@ fn render_device(
     if !masked.dmr.master_password.is_empty() {
         masked.dmr.master_password = "********".into();
     }
+    if !masked.meshcore.password.is_empty() {
+        masked.meshcore.password = "********".into();
+    }
+    if !masked.network.wifi_psk.is_empty() {
+        masked.network.wifi_psk = "********".into();
+    }
     let sd_stale = d.sd_built_revision.is_some_and(|r| r != d.revision);
 
     let body = html! {
