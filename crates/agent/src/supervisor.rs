@@ -216,7 +216,10 @@ fn write_files(c: &DeviceConfig) -> std::io::Result<()> {
         DeviceRole::CameraWall => {
             // With mistakes in it the file stays empty and viewpie says that
             // no wall is configured; the device page lists the mistakes.
-            let yaml = dmrboot_core::camwall::yaml(&c.camwall).unwrap_or_default();
+            // A choice made on this Pi's own camera page comes first.
+            let chosen = crate::camsetup::wall();
+            let wall = chosen.as_ref().unwrap_or(&c.camwall);
+            let yaml = dmrboot_core::camwall::yaml(wall).unwrap_or_default();
             return write_secret(VIEWPIE_YAML, &yaml);
         }
         DeviceRole::MeshcoreDisplay => {

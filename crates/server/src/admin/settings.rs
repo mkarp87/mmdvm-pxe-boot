@@ -1,5 +1,6 @@
 //! Site settings, defaults template, users and the audit log.
 
+use dmrboot_unifi as unifi;
 use std::collections::HashMap;
 
 use axum::extract::{Form, Query, State};
@@ -65,6 +66,16 @@ pub async fn page(
         form.card.pad method="post" action="/settings/telegram-test" {
             h2 { "Test" }
             div.actions { button.btn type="submit" { "Send a test Telegram message" } }
+        }
+        form.card.pad method="post" action="/settings/unifi" {
+            h2 { "UniFi Protect (camera viewer)" }
+            div.fields {
+                label.field.l { span { "Console address" } input type="text" name="unifi_url" placeholder="192.168.1.1" value=(db.setting_or(unifi::URL_SETTING, "")); }
+                label.field.l { span { "API key" } input type="password" name="unifi_key" autocomplete="new-password" placeholder=(if db.setting_or(unifi::KEY_SETTING, "").is_empty() { "not set" } else { "set; leave empty to keep" }); }
+            }
+            p.muted.small style="margin:0" { "Create the key on the UniFi console under Settings, Control Plane, Integrations. It is used to fill in a Unifi Camera Viewer's camera list, and stays on this server. The console's certificate is remembered on the first load; save here again if it changes." }
+            label.check { input type="checkbox" name="clear_unifi"; "Remove the stored API key" }
+            div.actions { button.btn.primary type="submit" { "Save UniFi settings" } }
         }
         (super::access_ui::site_cards(&state))
         form.card.pad method="post" action="/settings/clear-logs" onsubmit="return confirm('Delete the selected logs? This cannot be undone.')" {
@@ -237,6 +248,33 @@ pub async fn clear_logs(
     );
     state.db.audit(&user.username, "cleared logs", &msg);
     Ok(back("/settings", &msg))
+}
+
+pub async fn save_unifi(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+    Form(f): Form<HashMap<String, String>>,
+) -> PageResult {
+    let db = &state.db;
+    let field = |k: &str| f.get(k).map(|s| s.trim()).unwrap_or("");
+    let url = match field("unifi_url") {
+        "" => String::new(),
+        input => match unifi::base_url(input) {
+            Ok(url) => url,
+            Err(e) => return Ok(back("/settings", &format!("UniFi: {e}"))),
+        },
+    };
+    // A stored key is only ever meant for the console it was entered with.
+    let moved = url != db.setting_or(unifi::URL_SETTING, "");
+    if !field("unifi_key").is_empty() {
+        db.set_setting(unifi::KEY_SETTING, field("unifi_key"))?;
+    } else if moved || f.contains_key("clear_unifi") {
+        db.set_setting(unifi::KEY_SETTING, "")?;
+    }
+    db.set_setting(unifi::URL_SETTING, &url)?;
+    db.set_setting(unifi::CERT_SETTING, "")?;
+    db.audit(&user.username, "saved UniFi settings", &url);
+    Ok(back("/settings", "Saved."))
 }
 
 pub async fn telegram_test(State(state): State<AppState>, Admin(user): Admin) -> PageResult {

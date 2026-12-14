@@ -82,6 +82,7 @@ pub fn routes(_state: AppState) -> Router<AppState> {
         .route("/images/builds/{id}/cancel", post(images::cancel))
         .route("/settings", get(settings::page).post(settings::save))
         .route("/settings/telegram-test", post(settings::telegram_test))
+        .route("/settings/unifi", post(settings::save_unifi))
         .route("/settings/clear-logs", post(settings::clear_logs))
         .route("/settings/ssh", post(access_ui::save_site))
         .route("/settings/time", post(access_ui::save_time))

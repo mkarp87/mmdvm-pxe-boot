@@ -563,6 +563,7 @@ version = "1.0.0"
 dependencies = [
  "base64",
  "dmrboot-core",
+ "dmrboot-unifi",
  "fatfs",
  "flate2",
  "fscommon",
@@ -607,6 +608,7 @@ dependencies = [
  "base64",
  "csv",
  "dmrboot-core",
+ "dmrboot-unifi",
  "ed25519-dalek",
  "fatfs",
  "flate2",
@@ -631,6 +633,19 @@ dependencies = [
  "ureq",
  "webpki-roots",
  "zip",
+]
+
+[[package]]
+name = "dmrboot-unifi"
+version = "1.0.0"
+dependencies = [
+ "dmrboot-core",
+ "hex",
+ "rcgen",
+ "rustls",
+ "serde_json",
+ "sha2 0.11.3",
+ "webpki-roots",
 ]
 
 [[package]]

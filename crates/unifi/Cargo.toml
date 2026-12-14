@@ -1,0 +1,18 @@
+[package]
+name = "dmrboot-unifi"
+description = "Reads cameras and their streams from a UniFi Protect console"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+
+[dependencies]
+dmrboot-core = { version = "1.0.0", path = "../core" }
+# The same TLS build as the other programs.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde_json = "1"
+sha2 = "0.11.3"
+webpki-roots = "1"
+
+[dev-dependencies]
+hex = "0.4.3"
+rcgen = "0.14"

@@ -160,6 +160,19 @@ pub fn parse(f: &FormMap, existing: &DeviceConfig, template: bool) -> (DeviceCon
         w.background = p.s("cw_background");
         w.pause_off_screen = p.b("cw_pause");
         w.custom_yaml = text(&p, "cw_yaml");
+        // Only the hash is kept; an empty box keeps the one already set.
+        let typed = p.s("cw_page_password");
+        if p.b("cw_page_off") {
+            w.page_password.clear();
+        } else if !typed.is_empty() {
+            if typed.len() < 8 {
+                p.errors
+                    .push("The camera page password needs 8 characters or more".into());
+            } else {
+                let salt = super::auth::random_code(16);
+                w.page_password = dmrboot_core::camwall::hash_password(&salt, &typed);
+            }
+        }
     }
     if p.f.contains_key("wifi_ssid") {
         c.network.wifi_ssid = p.s("wifi_ssid");
@@ -489,6 +502,21 @@ pub fn render(
             }
             details open data-roles="camera_wall" hidden[c.role != DeviceRole::CameraWall] {
                 summary { "Unifi Camera Viewer" }
+                @if !template {
+                    div.actions style="margin-top:10px;align-items:flex-end" {
+                        label.field.s {
+                            span { "Tile quality" }
+                            select name="unifi_quality" {
+                                option value="low" { "Low (many cameras)" }
+                                option value="medium" selected { "Medium" }
+                                option value="high" { "High" }
+                            }
+                        }
+                        input type="hidden" name="unifi_load" value="";
+                        // Not a submit button, so Enter never triggers it.
+                        button.btn type="button" onclick="this.form.elements.unifi_load.value='1';this.form.submit()" { "Load cameras from UniFi" }
+                    }
+                }
                 (area("cw_cameras", "Cameras, one per line: name address [fullscreen address]", &c.camwall.cameras, 6,
                     "porch rtsps://192.0.2.10:7441/yourStreamKey?enableSrtp"))
                 div.fields style="margin-top:10px" {
@@ -506,6 +534,16 @@ pub fn render(
                     summary { "Advanced: your own viewpie.yaml" }
                     (area("cw_yaml", "Replaces everything above", &c.camwall.custom_yaml, 12, ""))
                 }
+                h3 style="margin:14px 0 4px" { "Camera page on the Pi" }
+                div.fields {
+                    label.field {
+                        span { "Password (8 characters or more)" }
+                        input type="password" name="cw_page_password" autocomplete="new-password"
+                            placeholder=(if c.camwall.page_password.is_empty() { "not set: page is off" } else { "set; leave empty to keep" });
+                    }
+                }
+                (check("cw_page_off", "Turn the camera page off", false))
+                p.muted.small { "With a password set, http://<the Pi>/cameras lets you load and pick cameras from the UniFi console on the Pi's own network. The choice is kept on the SD card and replaces the list above, so it works with no boot server." }
                 p.muted.small style="margin:0" { "Needs a Unifi Camera Viewer boot image. A Pi 3B+, 4 or 5 is recommended. H.264 is decoded in hardware on a Pi 3 and 4, H.265 on a Pi 4 and 5." }
             }
             div data-roles="meshcore_display camera_wall" hidden[!matches!(c.role, DeviceRole::MeshcoreDisplay | DeviceRole::CameraWall)] {

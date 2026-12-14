@@ -709,6 +709,31 @@ pub async fn save(
         );
     }
 
+    if f.get("unifi_load").is_some_and(|v| v == "1") {
+        let quality = f.get("unifi_quality").cloned().unwrap_or_default();
+        let page = match load_unifi(&state, quality).await? {
+            Ok(loaded) => {
+                cfg.camwall.cameras = dmrboot_unifi::merge(&cfg.camwall.cameras, &loaded.cameras);
+                state.db.audit(
+                    &user.username,
+                    "loaded UniFi cameras",
+                    &format!("{} ({}), not saved yet", d.config.hostname, d.serial),
+                );
+                let msg = format!(
+                    "Loaded {} cameras from UniFi. NOT SAVED YET: check the list and press Save. {}",
+                    loaded.cameras.len(),
+                    loaded.notes.join(". ")
+                );
+                render_device(&state, &user.username, &d, &cfg, &[], Some(&msg))
+            }
+            Err(e) => {
+                let problem = format!("UniFi: {e}");
+                render_device(&state, &user.username, &d, &cfg, &[problem], None)
+            }
+        };
+        return Ok(page.into_response());
+    }
+
     let mut cert_note = String::new();
     if cfg.role == DeviceRole::MeshcoreDisplay
         && remote_cert::wanted(&cfg.meshcore, &d.config.meshcore)
@@ -841,6 +866,34 @@ pub async fn import_pistar(
             )
         }
     }
+}
+
+/// The camera list from the UniFi console named in the site settings.
+async fn load_unifi(
+    state: &AppState,
+    quality: String,
+) -> anyhow::Result<Result<dmrboot_unifi::Loaded, String>> {
+    use dmrboot_unifi as unifi;
+    let url = state.db.setting_or(unifi::URL_SETTING, "");
+    let key = state.db.setting_or(unifi::KEY_SETTING, "");
+    if url.is_empty() || key.is_empty() {
+        return Ok(Err(
+            "set the console address and API key under Site settings first".into(),
+        ));
+    }
+    let mut fingerprint = state.db.setting_or(unifi::CERT_SETTING, "");
+    if fingerprint.is_empty() {
+        let address = url.clone();
+        match tokio::task::spawn_blocking(move || crate::remote_cert::read(&address)).await? {
+            Ok(found) => fingerprint = found.unwrap_or_else(|| unifi::PUBLIC_CERT.into()),
+            Err(e) => return Ok(Err(e)),
+        }
+        state.db.set_setting(unifi::CERT_SETTING, &fingerprint)?;
+    }
+    Ok(
+        tokio::task::spawn_blocking(move || unifi::load(&url, &key, &fingerprint, &quality))
+            .await?,
+    )
 }
 
 pub async fn reject(

@@ -421,6 +421,16 @@ The Unifi Camera Viewer role shows RTSP cameras on the Pi's HDMI screen using
 [viewpie](https://github.com/snoack/viewpie). Build an image of type
 **Unifi Camera Viewer**, make it active, then choose that role for the Pi.
 
+- **Load from UniFi:** enter the console address and an API key under Site
+  settings, then press **Load cameras from UniFi** on the device page. It
+  switches on a camera's RTSPS stream if needed. Not yet tried against a real
+  console.
+- **Camera page on the Pi:** set a password for it on the device page. After
+  that, `http://<the Pi>/cameras` loads cameras from the UniFi console on the
+  Pi's own network and lets you pick them. The choice is saved on the SD card
+  and replaces the list from the boot server, also after a card update. To set
+  a Pi up for another site: set the role and password, write its SD card,
+  move it, and open the page there. Use DHCP rather than a fixed address. The page is plain HTTP, so use it on a network you trust.
 - **Cameras:** one per line, `name address [fullscreen address]`.
 - **Layout:** leave empty for an even grid, or draw one (`a a b / a a c / d e .`)
   and give each slot a tile line such as `e: garage, street @20`.

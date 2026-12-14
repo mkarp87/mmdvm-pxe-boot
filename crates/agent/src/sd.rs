@@ -1887,6 +1887,12 @@ fn stage_eeprom(
     Ok("update files are on the SD card; use Reboot Pi to apply them (keep the power on until the Pi is back)".into())
 }
 
+/// Held while the card is unmounted or written.
+pub fn card_lock() -> std::sync::MutexGuard<'static, ()> {
+    static CARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    CARD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Runs `f` with the card's boot partition unmounted (when the Pi booted
 /// from it), mounting it read-only again afterwards.
 fn card_session<T>(
@@ -1894,6 +1900,7 @@ fn card_session<T>(
     path: &Path,
     f: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
+    let _card = card_lock();
     let real = sys::may_change_system() && path.starts_with("/dev");
     let mounted = real && boot_mounted(path);
     if mounted {
@@ -2039,6 +2046,10 @@ fn write_card(
         dev.sync_all().map_err(|e| e.to_string())?;
         if real {
             let _ = sys::run("blockdev", &["--rereadpt", &path.to_string_lossy()]);
+        }
+        // The new image must not lose the camera choice made on this Pi.
+        if let Some(data) = crate::camsetup::saved_bytes() {
+            with_fs(path, |fs| put_file(fs, crate::camsetup::FILE, &data))?;
         }
         Ok(())
     });

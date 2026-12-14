@@ -33,6 +33,9 @@ pub struct CameraWallConfig {
     pub pause_off_screen: bool,
     /// A complete viewpie.yaml that replaces everything above.
     pub custom_yaml: String,
+    /// `salt$hash` of the password for the camera page on the Pi itself;
+    /// empty = that page is off. See [`hash_password`].
+    pub page_password: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -59,8 +62,29 @@ impl Default for CameraWallConfig {
             background: "#000000".into(),
             pause_off_screen: false,
             custom_yaml: String::new(),
+            page_password: String::new(),
         }
     }
+}
+
+/// Slows down guessing from a copied SD card.
+const ROUNDS: u32 = 100_000;
+
+/// `salt$hash` for [`CameraWallConfig::page_password`].
+pub fn hash_password(salt: &str, password: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut sum = Sha256::digest(format!("{salt}${password}").as_bytes());
+    for _ in 1..ROUNDS {
+        sum = Sha256::digest(sum);
+    }
+    let hex: String = sum.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{salt}${hex}")
+}
+
+pub fn password_matches(stored: &str, password: &str) -> bool {
+    stored
+        .split_once('$')
+        .is_some_and(|(salt, _)| hash_password(salt, password) == stored)
 }
 
 struct Camera<'a> {

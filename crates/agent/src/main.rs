@@ -4,6 +4,8 @@
 //! page, sends heartbeats and runs commands from the admin UI.
 
 mod cal;
+mod camsetup;
+mod camweb;
 mod client;
 mod clock;
 mod dmrids;
@@ -271,6 +273,7 @@ fn main() {
         .unwrap_or_default();
     let key = enroll.map(|e| e.enroll_key).unwrap_or_default();
 
+    camsetup::load();
     let shared = Shared::new(id, server_url.clone(), key);
     let banner = {
         let g = shared.lock();
@@ -397,7 +400,10 @@ fn main() {
                             shared.agent_log(
                                 "using the settings stored on the SD card until the server answers",
                             );
-                            if df.config.dmr.enabled && df.config.dmr.master_password.is_empty() {
+                            if df.config.role == dmrboot_core::DeviceRole::Mmdvm
+                                && df.config.dmr.enabled
+                                && df.config.dmr.master_password.is_empty()
+                            {
                                 shared.agent_log("the SD card has no master password; DMR logs in once the server answers");
                             }
                             shared.lock().ssh = df.ssh.clone();

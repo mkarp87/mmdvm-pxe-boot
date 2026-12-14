@@ -15,7 +15,7 @@ use crate::flash;
 use crate::state::{Enrollment, Shared};
 use crate::sys::{env, eth0_address, health, hostname, now};
 
-const STYLE: &str = ":root{--bg:#0B0F14;--panel:#121821;--line:#243041;--line2:#1B2430;--text:#E6EDF5;--soft:#C3CEDC;--muted:#8FA0B5;--accent:#38BDF8}\
+pub const STYLE: &str = ":root{--bg:#0B0F14;--panel:#121821;--line:#243041;--line2:#1B2430;--text:#E6EDF5;--soft:#C3CEDC;--muted:#8FA0B5;--accent:#38BDF8}\
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}\
 main{max-width:1180px;margin:0 auto;padding:22px 18px 40px;display:flex;flex-direction:column;gap:16px}\
 a{color:var(--accent)}h1{margin:2px 0 0;font:600 26px ui-monospace,Menlo,Consolas,monospace}h2{margin:0;font-size:15px}\
@@ -46,7 +46,7 @@ pub fn esc(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn html(body: &str) -> Response<std::io::Cursor<Vec<u8>>> {
+pub fn html(body: &str) -> Response<std::io::Cursor<Vec<u8>>> {
     Response::from_string(body).with_header(
         Header::from_bytes("Content-Type", "text/html; charset=utf-8")
             .unwrap_or_else(|_| unreachable!()),
@@ -275,7 +275,7 @@ fn status_html(shared: &Shared) -> String {
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <meta http-equiv=\"refresh\" content=\"10\"><title>{host} · status</title><style>{STYLE}</style></head><body><main>\
-<div class=\"top\"><div><div class=\"brand\">DMR ENDPOINT · STATUS (READ-ONLY)</div><h1>{host}</h1></div>\
+<div class=\"top\"><div><div class=\"brand\">DMR ENDPOINT · STATUS (READ-ONLY)</div><h1>{host}</h1>{cameras_link}</div>\
 <div><span class=\"b dot {enroll_class}\">{enroll}</span> {modes}</div></div>\
 {fingerprint_card}\
 <div class=\"grid\"><div class=\"wide\">\
@@ -309,6 +309,15 @@ fn status_html(shared: &Shared) -> String {
             .filter(|h| !h.is_empty())
             .unwrap_or_else(hostname)),
         enroll = g.enrollment.label(),
+        cameras_link = if g
+            .config
+            .as_ref()
+            .is_some_and(|c| c.role == dmrboot_core::DeviceRole::CameraWall)
+        {
+            "<a href=\"/cameras\">Choose cameras</a>"
+        } else {
+            ""
+        },
         heard = heard_rows(&rows),
         rows_note = esc(&rows_note),
         master = esc(if master.is_empty() { "—" } else { &master }),
@@ -347,6 +356,10 @@ pub fn run_status(shared: Shared) {
     };
     shared.agent_log(format!("status page on {bind}"));
     for req in server.incoming_requests() {
+        if req.url() == "/cameras" || req.url().starts_with("/cameras/") {
+            crate::camweb::serve(shared.clone(), req);
+            continue;
+        }
         let resp = if req.url() == "/" || req.url().starts_with("/?") {
             html(&status_html(&shared))
         } else {
@@ -358,7 +371,7 @@ pub fn run_status(shared: Shared) {
 
 // ---------------- maintenance page ----------------
 
-fn cookie(req: &Request, name: &str) -> Option<String> {
+pub fn cookie(req: &Request, name: &str) -> Option<String> {
     req.headers()
         .iter()
         .filter(|h| h.field.equiv("Cookie"))
@@ -372,7 +385,7 @@ fn cookie(req: &Request, name: &str) -> Option<String> {
         .find_map(|kv| kv.strip_prefix(&format!("{name}=")).map(|v| v.to_string()))
 }
 
-fn form_value(body: &str, key: &str) -> String {
+pub fn form_value(body: &str, key: &str) -> String {
     for pair in body.split('&') {
         if let Some((k, v)) = pair.split_once('=') {
             if k == key {
@@ -382,7 +395,8 @@ fn form_value(body: &str, key: &str) -> String {
                 let mut i = 0;
                 while i < bytes.len() {
                     if bytes[i] == b'%' && i + 2 < bytes.len() {
-                        if let Ok(b) = u8::from_str_radix(&v[i + 1..i + 3], 16) {
+                        let hex = v.get(i + 1..i + 3).unwrap_or_default();
+                        if let Ok(b) = u8::from_str_radix(hex, 16) {
                             out.push(b);
                             i += 3;
                             continue;
@@ -398,7 +412,7 @@ fn form_value(body: &str, key: &str) -> String {
     String::new()
 }
 
-fn random_token() -> String {
+pub fn random_token() -> String {
     let mut buf = [0u8; 16];
     if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
         let _ = f.read_exact(&mut buf);
@@ -479,7 +493,7 @@ fn login_page(msg: &str) -> String {
     )
 }
 
-fn redirect(to: &str) -> Response<std::io::Cursor<Vec<u8>>> {
+pub fn redirect(to: &str) -> Response<std::io::Cursor<Vec<u8>>> {
     Response::from_string("")
         .with_status_code(303)
         .with_header(Header::from_bytes("Location", to).unwrap_or_else(|_| unreachable!()))
@@ -656,6 +670,7 @@ mod tests {
         );
         assert_eq!(form_value("password=a%2Bb+c", "password"), "a+b c");
         assert_eq!(form_value("x=1", "password"), "");
+        assert_eq!(form_value("x=%a\u{e9}", "x"), "%a\u{e9}");
     }
 
     #[test]

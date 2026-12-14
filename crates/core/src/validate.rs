@@ -265,7 +265,15 @@ fn check_role(c: &DeviceConfig, v: &mut Vec<Check>) {
             );
         }
         DeviceRole::CameraWall => {
+            let w = &c.camwall;
+            let picked_on_pi = !w.page_password.is_empty()
+                && w.cameras.trim().is_empty()
+                && w.custom_yaml.trim().is_empty();
+            if picked_on_pi {
+                warn(v, "No cameras yet: pick them on the Pi's camera page");
+            }
             match crate::camwall::yaml(&c.camwall) {
+                Err(_) if picked_on_pi => {}
                 Ok(_) if !c.camwall.custom_yaml.trim().is_empty() => warn(
                     v,
                     "Using your own viewpie.yaml: it is only checked when the Pi starts it",

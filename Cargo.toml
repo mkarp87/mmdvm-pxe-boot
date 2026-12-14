@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/server", "crates/agent", "crates/builder", "crates/meshcore-display"]
+members = ["crates/core", "crates/server", "crates/agent", "crates/builder", "crates/meshcore-display", "crates/unifi"]
 
 [workspace.package]
 version = "1.0.0"
