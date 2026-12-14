@@ -252,6 +252,10 @@ impl Default for AdsbConfig {
 
 impl DeviceConfig {
     pub fn mode_enabled(&self, m: Mode) -> bool {
+        // The other roles keep the MMDVM settings but run no radio modes.
+        if self.role != DeviceRole::Mmdvm {
+            return false;
+        }
         match m {
             Mode::Dmr => self.dmr.enabled,
             Mode::P25 => self.p25.enabled,

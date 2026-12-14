@@ -98,6 +98,91 @@ fn image_cell(d: &Device, want: Option<&str>) -> Markup {
     }
 }
 
+/// The order and headings of the device list.
+const ROLE_SECTIONS: [(DeviceRole, &str); 6] = [
+    (DeviceRole::Mmdvm, "MMDVM hotspots and repeaters"),
+    (DeviceRole::AnalogEndpoint, "Analog repeater endpoints"),
+    (DeviceRole::MeshcoreDisplay, "MeshCore message displays"),
+    (DeviceRole::CameraWall, "Unifi Camera Viewers"),
+    (DeviceRole::Adsb, "ADS-B receivers"),
+    (DeviceRole::FlightAware, "FlightAware PiAware"),
+];
+
+/// What a camera viewer shows, as far as the server knows.
+fn camera_summary(c: &dmrboot_core::camwall::CameraWallConfig) -> String {
+    if !c.custom_yaml.trim().is_empty() {
+        return "own viewpie.yaml".into();
+    }
+    let listed = c
+        .cameras
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+        .count();
+    match listed {
+        0 if !c.page_password.is_empty() => "picked on the Pi".into(),
+        0 => "none set".into(),
+        n => format!("{n} listed"),
+    }
+}
+
+/// One role's approved devices, with only the columns that mean something for it.
+fn role_section(
+    state: &AppState,
+    images: &Images,
+    role: DeviceRole,
+    title: &str,
+    members: &[&&Device],
+) -> Markup {
+    let active = images.active_for(&state.db, role);
+    let radio = role == DeviceRole::Mmdvm;
+    html! {
+        section.card {
+            div.bar {
+                h2 { (title) " " span.muted.small { (members.len()) } }
+                span.muted.small.mono { "image " (active.as_deref().unwrap_or("none")) " active" }
+            }
+            div.scroll { table.t {
+                tr {
+                    th { "Hostname" }
+                    @if radio { th { "Callsign" } }
+                    th { "Model" } th { "Address" }
+                    @if radio {
+                        th { "DMR" } th { "P25" } th { "D-STAR" } th { "NXDN" }
+                    } @else {
+                        th { "Status" }
+                        @if role == DeviceRole::MeshcoreDisplay { th { "RemoteTerm" } }
+                        @if role == DeviceRole::CameraWall { th { "Cameras" } }
+                    }
+                    th { "Booted from" } th { "SD card" } th { "Image" } th { "Last seen" }
+                }
+                @for d in members {
+                    tr {
+                        td { a.mono href={"/devices/" (d.id)} style="font-weight:600;text-decoration:none" { (d.config.hostname) } }
+                        @if radio { td.mono { (d.config.general.callsign) } }
+                        td { (PiModel::parse(&d.model).label()) }
+                        td.mono { (d.last_ip) }
+                        @if radio {
+                            @for mode in [Mode::Dmr, Mode::P25, Mode::DStar, Mode::Nxdn] {
+                                td { (link_badge(mode_link(d, mode))) }
+                            }
+                        } @else {
+                            td { @if d.online() { (badge("ok", "Online")) } @else { (badge("err", "Offline")) } }
+                            @if role == DeviceRole::MeshcoreDisplay {
+                                td.mono { @if d.config.meshcore.url.is_empty() { span.muted { "not set" } } @else { (d.config.meshcore.url) } }
+                            }
+                            @if role == DeviceRole::CameraWall { td { (camera_summary(&d.config.camwall)) } }
+                        }
+                        td { @match crate::bootlog::stage(state, d) { Some(s) => (badge(s.class(), &s.label())), None => (boot_badge(d)) } }
+                        td { (sd_badge(d)) }
+                        td { (image_cell(d, images.for_device(&state.db, d).as_deref())) }
+                        td style={"color:" (if d.online() { "var(--muted)" } else { "var(--err)" })} { (age(d.last_seen)) }
+                    }
+                }
+            } }
+        }
+    }
+}
+
 pub async fn list(
     State(state): State<AppState>,
     Admin(user): Admin,
@@ -105,7 +190,6 @@ pub async fn list(
 ) -> PageResult {
     let devices = state.db.devices()?;
     let images = Images::new(&state.data_dir);
-    let active = images.active(&state.db);
     let pending: Vec<_> = devices.iter().filter(|d| d.is_pending()).collect();
     let approved: Vec<_> = devices.iter().filter(|d| d.is_approved()).collect();
     let rejected: Vec<_> = devices.iter().filter(|d| d.state == "rejected").collect();
@@ -163,30 +247,16 @@ pub async fn list(
             }
         }
 
-        section.card {
-            div.bar { h2 { "Approved devices" } span.muted.small.mono { "MMDVM image " (active.as_deref().unwrap_or("none")) " active" } }
-            @if approved.is_empty() {
+        @if approved.is_empty() {
+            section.card {
+                div.bar { h2 { "Approved devices" } }
                 p.pad.muted style="margin:0" { "None yet." }
-            } @else {
-                div.scroll { table.t {
-                    tr { th { "Hostname" } th { "Callsign" } th { "Model" } th { "Address" } th { "DMR" } th { "P25" } th { "D-STAR" } th { "NXDN" } th { "Booted from" } th { "SD card" } th { "Image" } th { "Last seen" } }
-                    @for d in &approved {
-                        tr {
-                            td { a.mono href={"/devices/" (d.id)} style="font-weight:600;text-decoration:none" { (d.config.hostname) } }
-                            td.mono { (d.config.general.callsign) }
-                            td { (PiModel::parse(&d.model).label()) }
-                            td.mono { (d.last_ip) }
-                            td { (link_badge(mode_link(d, Mode::Dmr))) }
-                            td { (link_badge(mode_link(d, Mode::P25))) }
-                            td { (link_badge(mode_link(d, Mode::DStar))) }
-                            td { (link_badge(mode_link(d, Mode::Nxdn))) }
-                            td { @match crate::bootlog::stage(&state, d) { Some(s) => (badge(s.class(), &s.label())), None => (boot_badge(d)) } }
-                            td { (sd_badge(d)) }
-                            td { (image_cell(d, images.for_device(&state.db, d).as_deref())) }
-                            td style={"color:" (if d.online() { "var(--muted)" } else { "var(--err)" })} { (age(d.last_seen)) }
-                        }
-                    }
-                } }
+            }
+        }
+        @for (role, title) in ROLE_SECTIONS {
+            @let members: Vec<&&Device> = approved.iter().filter(|d| d.config.role == role).collect();
+            @if !members.is_empty() {
+                (role_section(&state, &images, role, title, &members))
             }
         }
 
@@ -578,7 +648,7 @@ fn status_panel(d: &Device) -> Markup {
                 @if s.maintenance_open { div style="color:var(--ok)" { "maintenance page open" } }
             }
             div.actions {
-                @for m in &s.modes { span { (m.mode.label()) " " } (link_badge(if d.online() { m.link } else { LinkState::Down })) }
+                @for m in s.modes.iter().filter(|_| d.config.role == DeviceRole::Mmdvm) { span { (m.mode.label()) " " } (link_badge(if d.online() { m.link } else { LinkState::Down })) }
             }
             a.btn href={"/devices/" (d.id) "/logs"} { "Open live log" }
         }
