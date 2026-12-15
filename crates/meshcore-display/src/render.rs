@@ -1,5 +1,5 @@
-//! Draws the screen: a header, a timeline of the latest messages and a side
-//! column of channel activity. Everything is laid out on a 1280x720 design and
+//! Draws the screen: a header, a colour key of the channels on the left, the
+//! latest messages as cards and the senders heard recently on the right. Everything is laid out on a 1280x720 design and
 //! scaled to the real screen.
 
 use fontdue::{Font, FontSettings};
@@ -8,16 +8,33 @@ use crate::feed::{Feed, Message};
 
 type Rgb = [u8; 3];
 
-const BG: Rgb = [0x0A, 0x0A, 0x0A];
-const FG: Rgb = [0xFA, 0xFA, 0xFA];
-const MUTED: Rgb = [0xA3, 0xA3, 0xA3];
-const FAINT: Rgb = [0x26, 0x26, 0x26];
-const LINE: Rgb = [0x33, 0x33, 0x33];
-const DOT: Rgb = [0x6B, 0x72, 0x80];
-const ACCENT: Rgb = [0x34, 0xD3, 0x99];
+const BG: Rgb = [0x0D, 0x11, 0x17];
+const BAR: Rgb = [0x13, 0x19, 0x23];
+const PANEL: Rgb = [0x10, 0x15, 0x1D];
+const CARD: Rgb = [0x16, 0x1D, 0x28];
+const BORDER: Rgb = [0x2A, 0x32, 0x40];
+const FG: Rgb = [0xE6, 0xED, 0xF3];
+const MUTED: Rgb = [0x9A, 0xA7, 0xB8];
+const OK: Rgb = [0x4A, 0xDE, 0x80];
 const WARN: Rgb = [0xFB, 0xBF, 0x24];
 
-const ROW: f32 = 96.0;
+/// Channel colours: Public and direct messages have their own, the rest take
+/// one from this list by name, so a channel keeps its colour.
+const PUBLIC: Rgb = [0x7C, 0xC4, 0xFF];
+const DIRECT: Rgb = [0x5E, 0xEA, 0xD4];
+const OTHERS: [Rgb; 6] = [
+    [0xFB, 0xBF, 0x24],
+    [0xC4, 0xA7, 0xFF],
+    [0xFB, 0x92, 0x9B],
+    [0x86, 0xEF, 0xAC],
+    [0xF9, 0xA8, 0xD4],
+    [0xFD, 0xBA, 0x74],
+];
+
+const BAR_H: f32 = 64.0;
+const NAV_W: f32 = 232.0;
+const SIDE_W: f32 = 248.0;
+const GAP: f32 = 8.0;
 
 #[derive(Clone, Copy)]
 enum Face {
@@ -119,6 +136,28 @@ impl<'a> Canvas<'a> {
         for py in y0..y1 {
             for px in x0..x1 {
                 self.blend(px, py, color, 255);
+            }
+        }
+    }
+
+    /// A filled rectangle with rounded corners of radius `r`.
+    fn rrect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, color: Rgb) {
+        let s = self.scale;
+        let (x0, y0, x1, y1) = (x * s, y * s, (x + w) * s, (y + h) * s);
+        let r = (r * s).min((x1 - x0) / 2.0).min((y1 - y0) / 2.0);
+        for py in y0.floor() as i32..y1.ceil() as i32 {
+            for px in x0.floor() as i32..x1.ceil() as i32 {
+                let (fx, fy) = (px as f32 + 0.5, py as f32 + 0.5);
+                // How far inside the corner circle this pixel is, if in a corner.
+                let cx = fx.clamp(x0 + r, x1 - r);
+                let cy = fy.clamp(y0 + r, y1 - r);
+                let d = ((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt();
+                let edge_x = (fx - x0).min(x1 - fx).clamp(0.0, 1.0);
+                let edge_y = (fy - y0).min(y1 - fy).clamp(0.0, 1.0);
+                let cover = (r - d + 0.5).clamp(0.0, 1.0).min(edge_x).min(edge_y);
+                if cover > 0.0 {
+                    self.blend(px, py, color, (cover * 255.0) as u8);
+                }
             }
         }
     }
@@ -226,121 +265,206 @@ pub struct Status<'a> {
     pub clock: &'a str,
 }
 
-fn header(c: &mut Canvas, status: &Status) {
-    let (w, _) = c.design_size();
-    let x = c.text(Face::Light, 36.0, 48.0, 64.0, FG, "MeshCore");
-    let color = if status.ok { MUTED } else { WARN };
-    let clock_w = c.measure(Face::Mono, 36.0, status.clock);
-    let room = w - 48.0 - clock_w - x - 32.0;
-    let text = c.fit(Face::Regular, 15.0, room, status.text);
-    c.text(Face::Regular, 15.0, x + 16.0, 64.0, color, &text);
-    c.text(Face::Mono, 36.0, w - 48.0 - clock_w, 64.0, FG, status.clock);
+/// The colour a channel is drawn in.
+fn channel_color(name: &str) -> Rgb {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "public" => PUBLIC,
+        "direct" => DIRECT,
+        n => {
+            // FNV-1a: the same name gives the same colour on every start.
+            let hash = n.bytes().fold(0x811C_9DC5_u32, |h, b| {
+                (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+            });
+            OTHERS[hash as usize % OTHERS.len()]
+        }
+    }
 }
 
-fn message_row(c: &mut Canvas, m: &Message, top: f32, width: f32, newest: bool, last: bool) {
-    c.text(Face::Mono, 17.0, 48.0, top + 20.0, MUTED, &m.time);
-
-    let dot_x = 48.0 + 64.0 + 26.0;
-    if !last {
-        c.rect(dot_x - 0.5, top + 22.0, 1.0, ROW - 10.0, LINE);
+fn header(c: &mut Canvas, status: &Status) {
+    let (w, _) = c.design_size();
+    c.rect(0.0, 0.0, w, BAR_H, BAR);
+    c.rect(0.0, BAR_H - 1.0, w, 1.0, BORDER);
+    let title = c.text(Face::SemiBold, 22.0, 24.0, 40.0, FG, "MeshCore Live");
+    let clock_w = c.measure(Face::Mono, 22.0, status.clock);
+    c.text(Face::Mono, 22.0, w - 24.0 - clock_w, 41.0, FG, status.clock);
+    if status.text.is_empty() {
+        return;
     }
-    let color = if newest { ACCENT } else { DOT };
-    c.dot(dot_x, top + 14.0, 6.0, color);
+    let right = w - 24.0 - clock_w - 16.0;
+    let room = right - title - 40.0 - 18.0;
+    let text = c.fit(Face::Regular, 15.0, room, status.text);
+    let text_w = c.measure(Face::Regular, 15.0, &text);
+    let x = right - text_w;
+    c.text(
+        Face::Regular,
+        15.0,
+        x,
+        37.0,
+        if status.ok { FG } else { WARN },
+        &text,
+    );
+    c.dot(x - 13.0, 32.0, 5.0, if status.ok { OK } else { WARN });
+}
 
-    let x = dot_x + 26.0;
-    let room = width - x;
-    let name = c.fonts.clean(&m.sender);
-    let sender = c.fit(Face::SemiBold, 16.0, room * 0.5, &name);
-    let after = c.text(Face::SemiBold, 16.0, x, top + 20.0, FG, &sender);
-    let mut meta = c.fonts.clean(&m.channel);
+/// The channel colour key on the left, with how many messages each had lately.
+fn channel_key(c: &mut Canvas, feed: &Feed) {
+    let (_, h) = c.design_size();
+    c.rect(0.0, BAR_H, NAV_W, h - BAR_H, PANEL);
+    c.rect(NAV_W - 1.0, BAR_H, 1.0, h - BAR_H, BORDER);
+    c.text(
+        Face::SemiBold,
+        13.0,
+        24.0,
+        BAR_H + 34.0,
+        MUTED,
+        "Last 15 minutes",
+    );
+    let mut y = BAR_H + 52.0;
+    for a in &feed.activity {
+        if y + 48.0 > h {
+            break;
+        }
+        let color = channel_color(&a.channel);
+        c.rrect(24.0, y + 12.0, 8.0, 24.0, 4.0, color);
+        let count = a.count.to_string();
+        let count_w = c.measure(Face::Mono, 14.0, &count);
+        let name = c.fit(
+            Face::Regular,
+            16.0,
+            NAV_W - 24.0 - 44.0 - count_w - 12.0,
+            &c.fonts.clean(&a.channel),
+        );
+        c.text(Face::Regular, 16.0, 44.0, y + 30.0, FG, &name);
+        c.text(
+            Face::Mono,
+            14.0,
+            NAV_W - 24.0 - count_w,
+            y + 29.0,
+            MUTED,
+            &count,
+        );
+        y += 52.0;
+    }
+}
+
+/// One message as a card; the sender is in the colour of its channel.
+fn card(c: &mut Canvas, m: &Message, lines: &[String], x: f32, top: f32, width: f32, height: f32) {
+    c.rrect(x, top, width, height, 10.0, CARD);
+    let inner = width - 32.0;
+    let mut meta = m.time.clone();
     if !m.path.is_empty() {
-        meta.push_str("  ·  ");
+        meta.push_str(" · ");
         meta.push_str(&m.path);
     }
-    let meta = c.fit(Face::Regular, 16.0, width - after - 14.0, &meta);
-    c.text(Face::Regular, 16.0, after + 14.0, top + 20.0, MUTED, &meta);
+    let meta_w = c.measure(Face::Mono, 13.0, &meta);
+    c.text(
+        Face::Mono,
+        13.0,
+        x + width - 16.0 - meta_w,
+        top + 26.0,
+        MUTED,
+        &meta,
+    );
 
-    for (i, line) in c
-        .wrap(Face::Regular, 24.0, room, 2, &m.text)
-        .iter()
-        .enumerate()
-    {
+    let room = inner - meta_w - 16.0;
+    let sender = c.fit(Face::SemiBold, 17.0, room * 0.6, &c.fonts.clean(&m.sender));
+    let after = c.text(
+        Face::SemiBold,
+        17.0,
+        x + 16.0,
+        top + 27.0,
+        channel_color(&m.channel),
+        &sender,
+    );
+    let channel = c.fit(
+        Face::Regular,
+        14.0,
+        x + 16.0 + room - after - 12.0,
+        &c.fonts.clean(&m.channel),
+    );
+    c.text(
+        Face::Regular,
+        14.0,
+        after + 12.0,
+        top + 27.0,
+        MUTED,
+        &channel,
+    );
+    for (i, line) in lines.iter().enumerate() {
         c.text(
             Face::Regular,
-            24.0,
-            x,
-            top + 51.0 + i as f32 * 30.0,
+            19.0,
+            x + 16.0,
+            top + 56.0 + i as f32 * 26.0,
             FG,
             line,
         );
     }
 }
 
-fn sidebar(c: &mut Canvas, feed: &Feed, left: f32) {
+fn heard(c: &mut Canvas, feed: &Feed) {
     let (w, h) = c.design_size();
-    c.rect(left, 100.0, 1.0, h - 100.0 - 24.0, FAINT);
-    let x = left + 32.0;
-    let width = w - 48.0 - x;
-    c.text(Face::SemiBold, 15.0, x, 116.0, MUTED, "Last 15 minutes");
-    let most = feed.activity.iter().map(|a| a.count).max().unwrap_or(0);
-    let mut y = 152.0;
-    for a in feed.activity.iter().take(5) {
-        let count = a.count.to_string();
-        let count_w = c.measure(Face::Mono, 17.0, &count);
-        let name = c.fit(
-            Face::Regular,
-            17.0,
-            width - count_w - 12.0,
-            &c.fonts.clean(&a.channel),
-        );
-        c.text(Face::Regular, 17.0, x, y, FG, &name);
-        c.text(Face::Mono, 17.0, x + width - count_w, y, MUTED, &count);
-        c.rect(x, y + 10.0, width, 4.0, FAINT);
-        let part = a.count as f32 / most.max(1) as f32;
-        c.rect(x, y + 10.0, width * part, 4.0, ACCENT);
-        y += 50.0;
-    }
-    if feed.activity.is_empty() {
-        c.text(Face::Regular, 17.0, x, y, MUTED, "Quiet");
-        y += 50.0;
-    }
-
-    y += 22.0;
-    c.text(Face::SemiBold, 15.0, x, y, MUTED, "Heard recently");
+    let left = w - SIDE_W;
+    c.rect(left, BAR_H, SIDE_W, h - BAR_H, PANEL);
+    c.rect(left, BAR_H, 1.0, h - BAR_H, BORDER);
+    let x = left + 20.0;
+    c.text(
+        Face::SemiBold,
+        15.0,
+        x,
+        BAR_H + 34.0,
+        MUTED,
+        "Heard recently",
+    );
+    let mut y = BAR_H + 66.0;
     for name in &feed.heard {
-        y += 32.0;
-        if y > h - 24.0 {
+        if y > h - 16.0 {
             break;
         }
-        let name = c.fit(Face::Regular, 18.0, width, &c.fonts.clean(name));
-        c.text(Face::Regular, 18.0, x, y, FG, &name);
+        let name = c.fit(Face::SemiBold, 16.0, SIDE_W - 40.0, &c.fonts.clean(name));
+        c.text(Face::SemiBold, 16.0, x, y, FG, &name);
+        y += 32.0;
     }
 }
 
-/// The normal screen.
+/// The normal screen: the newest message at the bottom, older ones above it
+/// for as long as they fit.
 pub fn draw_feed(c: &mut Canvas, feed: &Feed, status: &Status) {
     let (w, h) = c.design_size();
     header(c, status);
-    let side = w - 48.0 - 264.0;
-    let width = side - 48.0;
-    let top = 112.0;
-    let rows = (((h - top) / ROW).floor() as usize).max(1);
-    let shown = &feed.messages[feed.messages.len().saturating_sub(rows)..];
-    for (i, m) in shown.iter().enumerate() {
-        let last = i + 1 == shown.len();
-        message_row(c, m, top + i as f32 * ROW, width, last, last);
-    }
-    if shown.is_empty() {
-        c.text(
+    channel_key(c, feed);
+    heard(c, feed);
+
+    let x = NAV_W + 24.0;
+    let width = (w - SIDE_W - 24.0 - x).max(80.0);
+    let top = BAR_H + 16.0;
+    let bottom = h - 16.0;
+    let mut cards: Vec<(&Message, Vec<String>, f32)> = Vec::new();
+    let mut used = 0.0;
+    for m in feed.messages.iter().rev() {
+        let lines = c.wrap(
             Face::Regular,
-            24.0,
-            48.0,
-            top + 32.0,
-            MUTED,
-            "No messages yet",
+            19.0,
+            width - 32.0,
+            2,
+            &c.fonts.clean(&m.text),
         );
+        let height = 46.0 + 26.0 * lines.len().max(1) as f32;
+        let next = used + height + if cards.is_empty() { 0.0 } else { GAP };
+        if next > bottom - top && !cards.is_empty() {
+            break;
+        }
+        used = next;
+        cards.push((m, lines, height));
     }
-    sidebar(c, feed, side);
+    let mut y = bottom - used;
+    for (m, lines, height) in cards.iter().rev() {
+        card(c, m, lines, x, y, width, *height);
+        y += height + GAP;
+    }
+    if cards.is_empty() {
+        c.text(Face::Regular, 24.0, x, top + 32.0, MUTED, "No messages yet");
+    }
 }
 
 /// Before the first answer: what is being waited for.
@@ -381,6 +505,51 @@ mod tests {
                 assert!(c.measure(Face::Regular, 24.0, l) <= 600.5, "{l}");
             }
         }
+    }
+
+    #[test]
+    fn channels_keep_their_colour() {
+        assert_eq!(channel_color("Public"), PUBLIC);
+        assert_eq!(channel_color(" public "), PUBLIC);
+        assert_eq!(channel_color("Direct"), DIRECT);
+        assert_eq!(channel_color("#pgv-bot"), channel_color("#pgv-bot"));
+        assert!(OTHERS.contains(&channel_color("#test")));
+    }
+
+    #[test]
+    fn newest_card_sits_at_the_bottom_and_old_ones_drop_off() {
+        let fonts = Fonts::load();
+        let message = |id: i64| {
+            format!(
+                r#"{{"id":{id},"time":"09:0{}","channel":"Public","sender":"Unit {id}",
+                "text":"hello","path":"direct"}}"#,
+                id % 10
+            )
+        };
+        let all: Vec<String> = (1..=12).map(message).collect();
+        let feed: Feed = serde_json::from_str(&format!(
+            r#"{{"time":"09:05","radio_connected":true,"messages":[{}],
+            "activity":[],"heard":[]}}"#,
+            all.join(",")
+        ))
+        .unwrap();
+        let mut c = Canvas::new(1280, 720, &fonts);
+        let status = Status {
+            text: "RemoteTerm connected",
+            ok: true,
+            clock: &feed.time,
+        };
+        draw_feed(&mut c, &feed, &status);
+        let at = |x: usize, y: usize| {
+            let i = (y * c.width + x) * 3;
+            [c.pixels[i], c.pixels[i + 1], c.pixels[i + 2]]
+        };
+        // Just inside the lowest card's bottom-left corner, clear of any text.
+        assert_eq!(at(262, 700), CARD);
+        // The space under the cards is the plain background.
+        assert_eq!(at(262, 712), BG);
+        // Twelve one-line cards do not fit: the top one starts below the header.
+        assert_eq!(at(262, 70), BG);
     }
 
     #[test]
