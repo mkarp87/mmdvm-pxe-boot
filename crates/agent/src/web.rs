@@ -264,15 +264,18 @@ fn status_html(shared: &Shared) -> String {
             reflector = esc(if reflector.is_empty() { "—" } else { &reflector }),
             modem = esc(if g.modem_info.is_empty() { "not detected yet" } else { &g.modem_info }),
         ),
-        (Some(DeviceRole::MeshcoreDisplay), Some(c)) => format!(
+        (Some(DeviceRole::MeshcoreDisplay), Some(c)) => {
+            let mc = crate::meshsetup::effective(&c.meshcore);
+            format!(
             "<div class=\"card pad\"><h2>MeshCore display</h2><table class=\"kv\">\
 <tr><td>RemoteTerm</td><td class=\"m\">{url}</td></tr>\
 <tr><td>counts cover</td><td class=\"m\">{window} min</td></tr>\
 <tr><td>text size</td><td class=\"m\">{size}</td></tr></table></div>",
-            url = esc(if c.meshcore.url.is_empty() { "not set" } else { &c.meshcore.url }),
-            window = c.meshcore.activity_minutes,
-            size = esc(&c.meshcore.text_size),
-        ),
+            url = esc(if mc.url.is_empty() { "not set" } else { &mc.url }),
+            window = mc.activity_minutes,
+            size = esc(&mc.text_size),
+            )
+        }
         (Some(DeviceRole::CameraWall), _) => {
             let setup = crate::camsetup::get();
             let shown = setup.cameras.iter().filter(|c| c.screen > 0).count();

@@ -2047,9 +2047,12 @@ fn write_card(
         if real {
             let _ = sys::run("blockdev", &["--rereadpt", &path.to_string_lossy()]);
         }
-        // The new image must not lose the camera choice made on this Pi.
+        // The new image must not lose what was chosen on this Pi's own pages.
         if let Some(data) = crate::camsetup::saved_bytes() {
             with_fs(path, |fs| put_file(fs, crate::camsetup::FILE, &data))?;
+        }
+        if let Some(data) = crate::meshsetup::saved_bytes() {
+            with_fs(path, |fs| put_file(fs, crate::meshsetup::FILE, &data))?;
         }
         Ok(())
     });

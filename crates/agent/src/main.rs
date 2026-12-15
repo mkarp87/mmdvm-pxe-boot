@@ -3,6 +3,7 @@
 //! and network, supervises MMDVMHost / P25Gateway, serves a read-only status
 //! page, sends heartbeats and runs commands from the admin UI.
 
+mod bootfile;
 mod cal;
 mod camsetup;
 mod camweb;
@@ -12,6 +13,7 @@ mod dmrids;
 mod eeprom;
 mod flash;
 mod localadmin;
+mod meshsetup;
 mod modem;
 mod mqtt;
 mod netwatch;
@@ -275,6 +277,7 @@ fn main() {
     let key = enroll.map(|e| e.enroll_key).unwrap_or_default();
 
     camsetup::load();
+    meshsetup::load();
     let shared = Shared::new(id, server_url.clone(), key);
     let banner = {
         let g = shared.lock();

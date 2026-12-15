@@ -223,7 +223,9 @@ fn write_files(c: &DeviceConfig) -> std::io::Result<()> {
             return write_secret(VIEWPIE_YAML, &yaml);
         }
         DeviceRole::MeshcoreDisplay => {
-            let json = serde_json::to_string(&c.meshcore).map_err(std::io::Error::other)?;
+            // Settings made on this Pi's own admin page come first.
+            let json = serde_json::to_string(&crate::meshsetup::effective(&c.meshcore))
+                .map_err(std::io::Error::other)?;
             return write_secret(MESHCORE_JSON, &json);
         }
         DeviceRole::FlightAware => {
