@@ -160,7 +160,7 @@ fn role_section(
                         td { a.mono href={"/devices/" (d.id)} style="font-weight:600;text-decoration:none" { (d.config.hostname) } }
                         @if radio { td.mono { (d.config.general.callsign) } }
                         td { (PiModel::parse(&d.model).label()) }
-                        td.mono { (d.last_ip) }
+                        td.mono { (local_link(&device_host(d))) }
                         @if radio {
                             @for mode in [Mode::Dmr, Mode::P25, Mode::DStar, Mode::Nxdn] {
                                 td { (link_badge(mode_link(d, mode))) }
@@ -605,6 +605,36 @@ fn other_roles(role: DeviceRole) -> String {
         .join(" ")
 }
 
+/// The address to reach the Pi on: the one it reports, else the one it was
+/// last seen from.
+fn device_host(d: &Device) -> String {
+    d.status
+        .as_ref()
+        .map(|s| s.address.trim().to_string())
+        .filter(|a| !a.is_empty() && a != "none")
+        .unwrap_or_else(|| d.last_ip.clone())
+}
+
+/// `http://192.0.2.9/` (an IPv6 address gets its brackets).
+fn local_url(host: &str) -> String {
+    if host.contains(':') && !host.starts_with('[') {
+        format!("http://[{host}]/")
+    } else {
+        format!("http://{host}/")
+    }
+}
+
+/// An address that opens the Pi's own status page in a new tab.
+fn local_link(host: &str) -> Markup {
+    html! {
+        @if host.is_empty() {
+            span.muted { "none" }
+        } @else {
+            a href=(local_url(host)) target="_blank" rel="noopener" title="Open this Pi's own page" { (host) }
+        }
+    }
+}
+
 fn status_panel(d: &Device) -> Markup {
     let Some(s) = &d.status else {
         return html! { section.card.pad { h2 { "Live status" } p.muted style="margin:0" { "No heartbeat yet." } } };
@@ -614,7 +644,7 @@ fn status_panel(d: &Device) -> Markup {
         section.card.pad {
             h2 { "Live status" }
             div.small.mono style="display:flex;flex-direction:column;gap:6px" {
-                div { span.muted { "hostname " } (s.hostname) " · " (s.address) }
+                div { span.muted { "hostname " } (s.hostname) " · " (local_link(&device_host(d))) }
                 @if d.config.role.has_map() {
                     @let host = if s.address.is_empty() { d.last_ip.as_str() } else { s.address.as_str() };
                     div {
@@ -1180,8 +1210,15 @@ pub async fn sd_image(
 
 #[cfg(test)]
 mod pistar_zip_tests {
-    use super::read_pistar_zip;
+    use super::{local_url, read_pistar_zip};
     use std::io::Write;
+
+    #[test]
+    fn local_urls() {
+        assert_eq!(local_url("192.0.2.9"), "http://192.0.2.9/");
+        assert_eq!(local_url("2001:db8::1"), "http://[2001:db8::1]/");
+        assert_eq!(local_url("[2001:db8::1]"), "http://[2001:db8::1]/");
+    }
 
     #[test]
     fn only_radio_files_are_read() {

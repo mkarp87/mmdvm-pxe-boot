@@ -11,6 +11,7 @@ mod clock;
 mod dmrids;
 mod eeprom;
 mod flash;
+mod localadmin;
 mod modem;
 mod mqtt;
 mod netwatch;

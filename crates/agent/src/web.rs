@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use dmrboot_core::wire::{ConfigSource, HeardRow, LinkState};
-use dmrboot_core::Mode;
+use dmrboot_core::{DeviceRole, Mode};
 use sha2::{Digest, Sha256};
 use tiny_http::{Header, Request, Response, Server};
 
@@ -204,13 +204,17 @@ fn status_html(shared: &Shared) -> String {
         Enrollment::Pending | Enrollment::Contacting => "warn",
         _ => "err",
     };
+    let role = g.config.as_ref().map(|c| c.role);
+    let radio = role == Some(DeviceRole::Mmdvm);
     let mut modes = String::new();
-    for m in [Mode::Dmr, Mode::P25, Mode::DStar, Mode::Nxdn] {
+    for m in [Mode::Dmr, Mode::P25, Mode::DStar, Mode::Nxdn]
+        .into_iter()
+        .filter(|_| radio)
+    {
         let l = g.links.get(&m).map(|x| x.0).unwrap_or(LinkState::Disabled);
         if matches!(m, Mode::DStar | Mode::Nxdn) && l == LinkState::Disabled {
             continue;
         }
-        let _l = g.links.get(&m).map(|x| x.0).unwrap_or(LinkState::Disabled);
         modes.push_str(&format!(
             "<span class=\"b dot {}\">{} {}</span> ",
             link_class(l),
@@ -239,6 +243,71 @@ fn status_html(shared: &Shared) -> String {
             )
         })
         .unwrap_or_default();
+    let main_card = if radio {
+        format!(
+            "<div class=\"card\"><div class=\"bar\"><h2>Last heard (RF)</h2><span class=\"muted small\">{rows_note} · times UTC · refreshes every 10 s</span></div>\
+<div class=\"scroll\"><table><thead><tr><th>Time</th><th>Mode</th><th>Callsign</th><th>Name</th><th>Target</th><th>Dur</th><th>BER</th><th>RSSI</th></tr></thead>\
+<tbody>{heard}</tbody></table></div></div>",
+            rows_note = esc(&rows_note),
+            heard = heard_rows(&rows),
+        )
+    } else {
+        String::new()
+    };
+    let role_card = match (role, g.config.as_ref()) {
+        (Some(DeviceRole::Mmdvm), _) => format!(
+            "<div class=\"card pad\"><h2>Links</h2><table class=\"kv\">\
+<tr><td>DMR master</td><td class=\"m\">{master}</td></tr>\
+<tr><td>P25 reflector</td><td class=\"m\">{reflector}</td></tr>\
+<tr><td>modem</td><td class=\"m\">{modem}</td></tr></table></div>",
+            master = esc(if master.is_empty() { "—" } else { &master }),
+            reflector = esc(if reflector.is_empty() { "—" } else { &reflector }),
+            modem = esc(if g.modem_info.is_empty() { "not detected yet" } else { &g.modem_info }),
+        ),
+        (Some(DeviceRole::MeshcoreDisplay), Some(c)) => format!(
+            "<div class=\"card pad\"><h2>MeshCore display</h2><table class=\"kv\">\
+<tr><td>RemoteTerm</td><td class=\"m\">{url}</td></tr>\
+<tr><td>counts cover</td><td class=\"m\">{window} min</td></tr>\
+<tr><td>text size</td><td class=\"m\">{size}</td></tr></table></div>",
+            url = esc(if c.meshcore.url.is_empty() { "not set" } else { &c.meshcore.url }),
+            window = c.meshcore.activity_minutes,
+            size = esc(&c.meshcore.text_size),
+        ),
+        (Some(DeviceRole::CameraWall), _) => {
+            let setup = crate::camsetup::get();
+            let shown = setup.cameras.iter().filter(|c| c.screen > 0).count();
+            format!(
+                "<div class=\"card pad\"><h2>Camera viewer</h2><table class=\"kv\">\
+<tr><td>cameras</td><td class=\"m\">{}</td></tr></table>\
+<p style=\"margin:0\"><a href=\"/cameras\">Choose cameras</a></p></div>",
+                if setup.cameras.is_empty() {
+                    "from the boot server's list".to_string()
+                } else {
+                    format!("{shown} shown, chosen on this Pi")
+                }
+            )
+        }
+        (Some(r), _) if r.has_map() => format!(
+            "<div class=\"card pad\"><h2>{}</h2><p style=\"margin:0\"><a href=\"http://{}:{}/\">Open the aircraft map</a></p></div>",
+            esc(r.label()),
+            esc(&eth0_address().unwrap_or_default()),
+            dmrboot_core::roles::MAP_PORT,
+        ),
+        (Some(r), _) => format!(
+            "<div class=\"card pad\"><h2>{}</h2><p class=\"muted\" style=\"margin:0\">Nothing more to show here; the log is below and on the boot server.</p></div>",
+            esc(r.label())
+        ),
+        (None, _) => String::new(),
+    };
+    let links = format!(
+        "{}<a href=\"/admin\">Admin: SD card update</a>",
+        if role == Some(DeviceRole::CameraWall) {
+            "<a href=\"/cameras\">Choose cameras</a> · "
+        } else {
+            ""
+        }
+    );
+    let log_open = if radio { "" } else { " open" };
     let fingerprint_card = if g.config.is_some() || g.enrollment == Enrollment::Approved {
         String::new()
     } else {
@@ -275,19 +344,14 @@ fn status_html(shared: &Shared) -> String {
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <meta http-equiv=\"refresh\" content=\"10\"><title>{host} · status</title><style>{STYLE}</style></head><body><main>\
-<div class=\"top\"><div><div class=\"brand\">DMR ENDPOINT · STATUS (READ-ONLY)</div><h1>{host}</h1>{cameras_link}</div>\
+<div class=\"top\"><div><div class=\"brand\">{brand} · STATUS</div><h1>{host}</h1>{links}</div>\
 <div><span class=\"b dot {enroll_class}\">{enroll}</span> {modes}</div></div>\
 {fingerprint_card}\
 <div class=\"grid\"><div class=\"wide\">\
-<div class=\"card\"><div class=\"bar\"><h2>Last heard (RF)</h2><span class=\"muted small\">{rows_note} · times UTC · refreshes every 10 s</span></div>\
-<div class=\"scroll\"><table><thead><tr><th>Time</th><th>Mode</th><th>Callsign</th><th>Name</th><th>Target</th><th>Dur</th><th>BER</th><th>RSSI</th></tr></thead>\
-<tbody>{heard}</tbody></table></div></div>\
-<div class=\"card pad\"><details><summary>Log (last 60 lines in RAM; full log on the boot server)</summary><pre style=\"margin-top:10px\">{log}</pre></details></div>\
+{main_card}\
+<div class=\"card pad\"><details{log_open}><summary>Log (last 60 lines in RAM; full log on the boot server)</summary><pre style=\"margin-top:10px\">{log}</pre></details></div>\
 </div><div class=\"side\">\
-<div class=\"card pad\"><h2>Links</h2><table class=\"kv\">\
-<tr><td>DMR master</td><td class=\"m\">{master}</td></tr>\
-<tr><td>P25 reflector</td><td class=\"m\">{reflector}</td></tr>\
-<tr><td>modem</td><td class=\"m\">{modem}</td></tr></table></div>\
+{role_card}\
 <div class=\"card pad\"><h2>System</h2><table class=\"kv\">\
 <tr><td>address</td><td class=\"m\">{addr}</td></tr>\
 <tr><td>clock</td><td><span class=\"b {clock_class}\">{clock}</span></td></tr>\
@@ -309,19 +373,15 @@ fn status_html(shared: &Shared) -> String {
             .filter(|h| !h.is_empty())
             .unwrap_or_else(hostname)),
         enroll = g.enrollment.label(),
-        cameras_link = if g
-            .config
-            .as_ref()
-            .is_some_and(|c| c.role == dmrboot_core::DeviceRole::CameraWall)
-        {
-            "<a href=\"/cameras\">Choose cameras</a>"
-        } else {
-            ""
+        brand = match role {
+            Some(DeviceRole::Mmdvm) => "MMDVM HOTSPOT",
+            Some(DeviceRole::AnalogEndpoint) => "ANALOG ENDPOINT",
+            Some(DeviceRole::Adsb) => "ADS-B RECEIVER",
+            Some(DeviceRole::FlightAware) => "FLIGHTAWARE",
+            Some(DeviceRole::MeshcoreDisplay) => "MESHCORE DISPLAY",
+            Some(DeviceRole::CameraWall) => "UNIFI CAMERA VIEWER",
+            None => "DEVICE",
         },
-        heard = heard_rows(&rows),
-        rows_note = esc(&rows_note),
-        master = esc(if master.is_empty() { "—" } else { &master }),
-        reflector = esc(if reflector.is_empty() { "—" } else { &reflector }),
         addr = esc(&eth0_address().unwrap_or_else(|| "none".into())),
         serial = esc(&g.id.serial),
         server = esc(if g.server_url.is_empty() { "not set" } else { &g.server_url }),
@@ -334,7 +394,6 @@ fn status_html(shared: &Shared) -> String {
             .unwrap_or_default(),
         src = match g.config_source { ConfigSource::Server => "boot server", ConfigSource::SdCard => "SD card", ConfigSource::None => "none yet" },
         rev = g.revision,
-        modem = esc(if g.modem_info.is_empty() { "not detected yet" } else { &g.modem_info }),
         up_h = h.uptime_secs / 3600,
         up_m = (h.uptime_secs % 3600) / 60,
         temp = h.cpu_temp_c.map(|t| format!("{t:.1} °C")).unwrap_or_else(|| "n/a".into()),
@@ -344,7 +403,7 @@ fn status_html(shared: &Shared) -> String {
     )
 }
 
-/// Read-only status page. No forms, no passwords.
+/// The status page: read-only, no forms. Sign-in pages live under /admin and /cameras.
 pub fn run_status(shared: Shared) {
     let bind = env("DMRBOOT_STATUS_BIND", "0.0.0.0:80");
     let server = match Server::http(&bind) {
@@ -356,6 +415,10 @@ pub fn run_status(shared: Shared) {
     };
     shared.agent_log(format!("status page on {bind}"));
     for req in server.incoming_requests() {
+        if req.url() == "/admin" || req.url().starts_with("/admin/") {
+            crate::localadmin::serve(shared.clone(), req);
+            continue;
+        }
         if req.url() == "/cameras" || req.url().starts_with("/cameras/") {
             crate::camweb::serve(shared.clone(), req);
             continue;
