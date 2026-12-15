@@ -133,6 +133,14 @@ pub fn parse(f: &FormMap, existing: &DeviceConfig, template: bool) -> (DeviceCon
         c.meshcore.insecure = p.b("mc_insecure");
         c.meshcore.show_direct = p.b("mc_show_direct");
         c.meshcore.timezone = p.s("mc_timezone");
+        c.meshcore.activity_minutes = match p.s("mc_activity_minutes").parse::<u32>() {
+            Ok(m) if [15, 30, 60, 120, 240, 480].contains(&m) => m,
+            _ => 15,
+        };
+        c.meshcore.text_size = match p.s("mc_text_size").as_str() {
+            s @ ("small" | "smaller") => s.to_string(),
+            _ => "normal".to_string(),
+        };
     }
     if p.f.contains_key("cw_cameras") {
         let w = &mut c.camwall;
@@ -194,6 +202,23 @@ pub fn parse(f: &FormMap, existing: &DeviceConfig, template: bool) -> (DeviceCon
         } else {
             dmrboot_core::sdcard::normalize_boot_order(&o)
         };
+    }
+
+    // The Pi's own admin page: only the hash is kept; an empty box keeps the
+    // one already set.
+    if !template && p.f.contains_key("admin_password") {
+        let typed = p.s("admin_password");
+        if p.b("admin_page_off") {
+            c.admin_password.clear();
+        } else if !typed.is_empty() {
+            if typed.len() < 8 {
+                p.errors
+                    .push("The local page password needs 8 characters or more".into());
+            } else {
+                let salt = super::auth::random_code(16);
+                c.admin_password = dmrboot_core::camwall::hash_password(&salt, &typed);
+            }
+        }
     }
 
     // Role settings: a post from an older form leaves them as they were.
@@ -473,7 +498,14 @@ pub fn render(
                             }
                         }
                     }
+                    label.field {
+                        span { "Local page password (8 characters or more)" }
+                        input type="password" name="admin_password" autocomplete="new-password"
+                            placeholder=(if c.admin_password.is_empty() { "not set: page is off" } else { "set; leave empty to keep" });
+                    }
                 }
+                (check("admin_page_off", "Turn the local admin page off", false))
+                p.muted.small style="margin:0" { "With a password set, http://<the Pi>/admin lets you update the Pi's SD card from the Pi itself. Updating needs the boot server to be reachable. A camera viewer with no password here uses its camera page password." }
                 p.muted.small style="margin:0" { "What U-Boot on this Pi's card tries, in order. Network boots the server's image over HTTP; slot 1 is the card's current image, slot 2 the other one. Saved changes are written to the card while the Pi is online." }
             }
             details open data-roles="analog_endpoint" hidden[c.role != DeviceRole::AnalogEndpoint] {
@@ -495,6 +527,22 @@ pub fn render(
                             placeholder=(if c.meshcore.password.is_empty() { "not set" } else { "set; leave empty to keep" });
                     }
                     (text("mc_timezone", "Time zone (America/Chicago; empty = server's)", &c.meshcore.timezone, ""))
+                }
+                label.field style="max-width:320px" {
+                    span { "Channel counts on the left cover the last" }
+                    select name="mc_activity_minutes" {
+                        @for (m, label) in [(15, "15 minutes"), (30, "30 minutes"), (60, "1 hour"), (120, "2 hours"), (240, "4 hours"), (480, "8 hours")] {
+                            option value=(m) selected[c.meshcore.activity_minutes == m || (m == 15 && ![30, 60, 120, 240, 480].contains(&c.meshcore.activity_minutes))] { (label) }
+                        }
+                    }
+                }
+                label.field style="max-width:320px" {
+                    span { "Message text size (smaller fits more messages)" }
+                    select name="mc_text_size" {
+                        option value="normal" selected[c.meshcore.text_size != "small" && c.meshcore.text_size != "smaller"] { "Normal" }
+                        option value="small" selected[c.meshcore.text_size == "small"] { "Small" }
+                        option value="smaller" selected[c.meshcore.text_size == "smaller"] { "Smaller" }
+                    }
                 }
                 (check("mc_show_direct", "Show direct messages", c.meshcore.show_direct))
                 (check("mc_insecure", "Skip certificate checking (not recommended)", c.meshcore.insecure))

@@ -93,6 +93,8 @@ pub struct Canvas<'a> {
     fonts: &'a Fonts,
     /// Screen pixels per design unit.
     scale: f32,
+    /// How large the message cards are drawn, 1.0 = normal.
+    text_scale: f32,
 }
 
 impl<'a> Canvas<'a> {
@@ -104,9 +106,19 @@ impl<'a> Canvas<'a> {
             pixels: vec![0; width * height * 3],
             fonts,
             scale,
+            text_scale: 1.0,
         };
         c.pixels.as_chunks_mut::<3>().0.fill(BG);
         c
+    }
+
+    /// `normal`, `small` or `smaller`: how large the message cards are.
+    pub fn set_text_size(&mut self, name: &str) {
+        self.text_scale = match name.trim() {
+            "small" => 0.85,
+            "smaller" => 0.72,
+            _ => 1.0,
+        };
     }
 
     fn design_size(&self) -> (f32, f32) {
@@ -306,6 +318,15 @@ fn header(c: &mut Canvas, status: &Status) {
     c.dot(x - 13.0, 32.0, 5.0, if status.ok { OK } else { WARN });
 }
 
+/// "Last 15 minutes", "Last hour", "Last 8 hours".
+fn window_label(minutes: u32) -> String {
+    match minutes {
+        60 => "Last hour".to_string(),
+        m if m > 60 && m % 60 == 0 => format!("Last {} hours", m / 60),
+        m => format!("Last {m} minutes"),
+    }
+}
+
 /// The channel colour key on the left, with how many messages each had lately.
 fn channel_key(c: &mut Canvas, feed: &Feed) {
     let (_, h) = c.design_size();
@@ -317,7 +338,7 @@ fn channel_key(c: &mut Canvas, feed: &Feed) {
         24.0,
         BAR_H + 34.0,
         MUTED,
-        "Last 15 minutes",
+        &window_label(feed.window_minutes.unwrap_or(15)),
     );
     let mut y = BAR_H + 52.0;
     for a in &feed.activity {
@@ -347,59 +368,77 @@ fn channel_key(c: &mut Canvas, feed: &Feed) {
     }
 }
 
-/// One message as a card; the sender is in the colour of its channel.
-fn card(c: &mut Canvas, m: &Message, lines: &[String], x: f32, top: f32, width: f32, height: f32) {
-    c.rrect(x, top, width, height, 10.0, CARD);
-    let inner = width - 32.0;
+/// One message as a card; the sender is in the colour of its channel. `t` is
+/// the text scale; fonts stop shrinking where they would stop being readable.
+fn card(c: &mut Canvas, m: &Message, lines: &[String], at: (f32, f32, f32, f32), t: f32) {
+    let (x, top, width, height) = at;
+    let (pad, line) = (16.0 * t, 26.0 * t);
+    let (meta_px, name_px, chan_px) = (
+        (13.0 * t).max(11.0),
+        (17.0 * t).max(13.0),
+        (14.0 * t).max(11.0),
+    );
+    c.rrect(x, top, width, height, 10.0 * t, CARD);
+    let inner = width - 2.0 * pad;
     let mut meta = m.time.clone();
     if !m.path.is_empty() {
         meta.push_str(" · ");
         meta.push_str(&m.path);
     }
-    let meta_w = c.measure(Face::Mono, 13.0, &meta);
+    let meta_w = c.measure(Face::Mono, meta_px, &meta);
     c.text(
         Face::Mono,
-        13.0,
-        x + width - 16.0 - meta_w,
-        top + 26.0,
+        meta_px,
+        x + width - pad - meta_w,
+        top + 26.0 * t,
         MUTED,
         &meta,
     );
 
-    let room = inner - meta_w - 16.0;
-    let sender = c.fit(Face::SemiBold, 17.0, room * 0.6, &c.fonts.clean(&m.sender));
+    let room = inner - meta_w - pad;
+    let sender = c.fit(
+        Face::SemiBold,
+        name_px,
+        room * 0.6,
+        &c.fonts.clean(&m.sender),
+    );
     let after = c.text(
         Face::SemiBold,
-        17.0,
-        x + 16.0,
-        top + 27.0,
+        name_px,
+        x + pad,
+        top + 27.0 * t,
         channel_color(&m.channel),
         &sender,
     );
     let channel = c.fit(
         Face::Regular,
-        14.0,
-        x + 16.0 + room - after - 12.0,
+        chan_px,
+        x + pad + room - after - 12.0,
         &c.fonts.clean(&m.channel),
     );
     c.text(
         Face::Regular,
-        14.0,
+        chan_px,
         after + 12.0,
-        top + 27.0,
+        top + 27.0 * t,
         MUTED,
         &channel,
     );
-    for (i, line) in lines.iter().enumerate() {
+    for (i, text) in lines.iter().enumerate() {
         c.text(
             Face::Regular,
-            19.0,
-            x + 16.0,
-            top + 56.0 + i as f32 * 26.0,
+            text_px(t),
+            x + pad,
+            top + 56.0 * t + i as f32 * line,
             FG,
-            line,
+            text,
         );
     }
+}
+
+/// The message font size at text scale `t`.
+fn text_px(t: f32) -> f32 {
+    (19.0 * t).max(14.0)
 }
 
 fn heard(c: &mut Canvas, feed: &Feed) {
@@ -439,18 +478,19 @@ pub fn draw_feed(c: &mut Canvas, feed: &Feed, status: &Status) {
     let width = (w - SIDE_W - 24.0 - x).max(80.0);
     let top = BAR_H + 16.0;
     let bottom = h - 16.0;
+    let t = c.text_scale;
     let mut cards: Vec<(&Message, Vec<String>, f32)> = Vec::new();
     let mut used = 0.0;
     for m in feed.messages.iter().rev() {
         let lines = c.wrap(
             Face::Regular,
-            19.0,
-            width - 32.0,
+            text_px(t),
+            width - 32.0 * t,
             2,
             &c.fonts.clean(&m.text),
         );
-        let height = 46.0 + 26.0 * lines.len().max(1) as f32;
-        let next = used + height + if cards.is_empty() { 0.0 } else { GAP };
+        let height = (46.0 + 26.0 * lines.len().max(1) as f32) * t;
+        let next = used + height + if cards.is_empty() { 0.0 } else { GAP * t };
         if next > bottom - top && !cards.is_empty() {
             break;
         }
@@ -459,8 +499,8 @@ pub fn draw_feed(c: &mut Canvas, feed: &Feed, status: &Status) {
     }
     let mut y = bottom - used;
     for (m, lines, height) in cards.iter().rev() {
-        card(c, m, lines, x, y, width, *height);
-        y += height + GAP;
+        card(c, m, lines, (x, y, width, *height), t);
+        y += height + GAP * t;
     }
     if cards.is_empty() {
         c.text(Face::Regular, 24.0, x, top + 32.0, MUTED, "No messages yet");
@@ -508,6 +548,14 @@ mod tests {
     }
 
     #[test]
+    fn window_labels() {
+        assert_eq!(window_label(15), "Last 15 minutes");
+        assert_eq!(window_label(60), "Last hour");
+        assert_eq!(window_label(240), "Last 4 hours");
+        assert_eq!(window_label(480), "Last 8 hours");
+    }
+
+    #[test]
     fn channels_keep_their_colour() {
         assert_eq!(channel_color("Public"), PUBLIC);
         assert_eq!(channel_color(" public "), PUBLIC);
@@ -550,6 +598,54 @@ mod tests {
         assert_eq!(at(262, 712), BG);
         // Twelve one-line cards do not fit: the top one starts below the header.
         assert_eq!(at(262, 70), BG);
+    }
+
+    #[test]
+    fn smaller_text_fits_more_messages() {
+        let fonts = Fonts::load();
+        let all: Vec<String> = (1..=20)
+            .map(|id| {
+                format!(
+                    r#"{{"id":{id},"time":"09:00","channel":"Public","sender":"U{id}",
+                    "text":"hello","path":"direct"}}"#
+                )
+            })
+            .collect();
+        let feed: Feed = serde_json::from_str(&format!(
+            r#"{{"time":"09:05","radio_connected":true,"messages":[{}],
+            "activity":[],"heard":[]}}"#,
+            all.join(",")
+        ))
+        .unwrap();
+        let cards = |size: &str| {
+            let mut c = Canvas::new(1280, 720, &fonts);
+            c.set_text_size(size);
+            let status = Status {
+                text: "ok",
+                ok: true,
+                clock: "09:05",
+            };
+            draw_feed(&mut c, &feed, &status);
+            // Count the cards down a column just inside their left edge.
+            let mut count = 0;
+            let mut inside = false;
+            for y in 66..720 {
+                let i = (y * c.width + 262) * 3;
+                let on = c.pixels[i..i + 3] == CARD;
+                if on && !inside {
+                    count += 1;
+                }
+                inside = on;
+            }
+            count
+        };
+        let (normal, small, smaller) = (cards("normal"), cards("small"), cards("smaller"));
+        assert!(normal >= 6, "{normal}");
+        assert!(
+            small > normal && smaller > small,
+            "{normal} {small} {smaller}"
+        );
+        assert_eq!(cards("anything else"), normal);
     }
 
     #[test]

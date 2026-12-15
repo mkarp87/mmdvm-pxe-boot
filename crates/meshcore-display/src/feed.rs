@@ -25,11 +25,17 @@ pub struct Feed {
     pub messages: Vec<Message>,
     pub activity: Vec<Activity>,
     pub heard: Vec<String>,
+    /// How many minutes `activity` covers. An older RemoteTerm leaves it out
+    /// and always counts 15.
+    #[serde(default)]
+    pub window_minutes: Option<u32>,
 }
 
 /// The request path for these settings.
-pub fn path(include_direct: bool, timezone: &str) -> String {
-    let mut path = format!("/api/display/feed?limit=12&include_direct={include_direct}");
+pub fn path(include_direct: bool, timezone: &str, window_minutes: u32) -> String {
+    let window = window_minutes.clamp(1, 1440);
+    let mut path =
+        format!("/api/display/feed?limit=12&include_direct={include_direct}&window={window}");
     let tz = timezone.trim();
     if !tz.is_empty() {
         path.push_str("&tz=");
@@ -49,8 +55,10 @@ mod tests {
     #[test]
     fn query() {
         assert_eq!(
-            super::path(false, "Etc/GMT+5"),
-            "/api/display/feed?limit=12&include_direct=false&tz=Etc/GMT%2B5"
+            super::path(false, "Etc/GMT+5", 15),
+            "/api/display/feed?limit=12&include_direct=false&window=15&tz=Etc/GMT%2B5"
         );
+        assert!(super::path(true, "", 480).ends_with("&window=480"));
+        assert!(super::path(true, "", 0).ends_with("&window=1"));
     }
 }

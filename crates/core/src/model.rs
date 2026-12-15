@@ -83,6 +83,10 @@ pub struct DeviceConfig {
     pub camwall: crate::camwall::CameraWallConfig,
     /// Pi 3B+ card boot order ("net,main,spare"); empty uses the site default.
     pub boot_order: String,
+    /// `salt$hash` of the password for the Pi's own admin page (SD card
+    /// update); empty = that page is off, except that a camera viewer then
+    /// uses its camera page password. See [`crate::camwall::hash_password`].
+    pub admin_password: String,
 }
 
 /// What a Pi runs.
@@ -154,6 +158,10 @@ pub struct MeshcoreConfig {
     pub show_direct: bool,
     /// IANA time zone for the clock; empty = RemoteTerm's own.
     pub timezone: String,
+    /// Size of the message text: "normal", "small" or "smaller".
+    pub text_size: String,
+    /// How many minutes of channel activity the left panel counts.
+    pub activity_minutes: u32,
 }
 
 impl Default for MeshcoreConfig {
@@ -166,6 +174,8 @@ impl Default for MeshcoreConfig {
             insecure: false,
             show_direct: true,
             timezone: String::new(),
+            text_size: "normal".into(),
+            activity_minutes: 15,
         }
     }
 }

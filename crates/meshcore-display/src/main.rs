@@ -81,7 +81,7 @@ fn poll(m: &MeshcoreConfig) -> Result<Feed, String> {
     if m.url.trim().is_empty() {
         return Err("No RemoteTerm address. Set it in the boot server or in meshcore.conf.".into());
     }
-    let body = fetch::get(m, &feed::path(m.show_direct, &m.timezone)).map_err(|e| {
+    let body = fetch::get(m, &feed::path(m.show_direct, &m.timezone, m.activity_minutes)).map_err(|e| {
         if e.starts_with("invalid peer certificate") && m.fingerprint.trim().is_empty() {
             "RemoteTerm's certificate is not publicly trusted. Add its SHA-256 fingerprint in the boot server or meshcore.conf.".to_string()
         } else {
@@ -137,8 +137,12 @@ fn write_png(path: &str, c: &Canvas) -> Result<(), String> {
 fn run(a: Args) -> Result<(), String> {
     let fonts = Fonts::load();
     if let Some(out) = &a.png {
-        let answer = settings(&a).and_then(|m| poll(&m));
+        let config = settings(&a);
+        let answer = config.as_ref().map_err(Clone::clone).and_then(poll);
         let mut c = Canvas::new(a.size.0, a.size.1, &fonts);
+        if let Ok(m) = &config {
+            c.set_text_size(&m.text_size);
+        }
         draw(
             &mut c,
             answer.as_ref().ok(),
@@ -161,7 +165,11 @@ fn run(a: Args) -> Result<(), String> {
     let mut shown_at = Instant::now();
     while !STOP.load(Ordering::Relaxed) {
         let mut c = Canvas::new(screen.width, screen.height, &fonts);
-        match settings(&a).and_then(|m| poll(&m)) {
+        let config = settings(&a);
+        if let Ok(m) = &config {
+            c.set_text_size(&m.text_size);
+        }
+        match config.and_then(|m| poll(&m)) {
             Ok(feed) => {
                 if error.take().is_some() {
                     println!("connected to RemoteTerm");
